@@ -72,6 +72,15 @@ def kid(real_u8,gen_u8,device,subset=50,subsets=100,seed=0):
         mean,std=m.compute()
     return float(mean),float(std)
 
+@torch.no_grad()
+def inception_score(gen_u8,device,splits=10,batch_size=32):
+    from torchmetrics.image.inception import InceptionScore
+    m=InceptionScore(splits=splits).to(device)
+    for i in range(0,len(gen_u8),batch_size):
+        m.update(gen_u8[i:i+batch_size].to(device))
+    mean,std=m.compute()
+    return float(mean),float(std)
+
 def main():
     ap=argparse.ArgumentParser()
     ap.add_argument("--real_root",default="/home/cc/Documents/anomalydiffusion/anomalydiffusion/zju_leaper_native512/fabric/test")
@@ -84,6 +93,7 @@ def main():
     ap.add_argument("--seed",type=int,default=0)
     ap.add_argument("--device",default="cuda")
     ap.add_argument("--out_csv",default="explore/kid_iclpips_sdxl10k.csv")
+    ap.add_argument("--no_is",action="store_true")
     a=ap.parse_args()
     random.seed(a.seed); np.random.seed(a.seed); torch.manual_seed(a.seed)
     dev=torch.device(a.device if torch.cuda.is_available() else "cpu")
@@ -96,10 +106,14 @@ def main():
         if not gen: print("skip",pat,"no generated"); continue
         gen=random.Random(a.seed).sample(gen,min(a.n_gen,len(gen)))
         real_u8=stack(real,299,0,a.seed); gen_u8=stack(gen,299,0,a.seed)
+        ism,isd=(None,None)
+        if not a.no_is:
+            ism,isd=inception_score(gen_u8,dev,splits=10,batch_size=32)
         km,ks=kid(real_u8,gen_u8,dev,a.kid_subset,a.kid_subsets,a.seed)
         support=real[:max(1,len(real)//3)]
         ic,meta=ic_lpips(gen,support,lpips_fn,dev,a.ic_cap,a.seed)
         rows.append({"pattern":pat,"n_real":len(real),"n_gen":len(gen),
+                     "IS":ism if ism is not None else "","IS_std":isd if isd is not None else "",
                      "KID_x1e3":km*1e3 if km is not None else "","KID_std_x1e3":ks*1e3 if ks is not None else "",
                      "IC_LPIPS":ic if ic is not None else "",**meta})
         print(rows[-1],flush=True)
@@ -113,5 +127,6 @@ def main():
             w=csv.DictWriter(f,fieldnames=keys); w.writeheader(); w.writerows(rows)
         kid_vals=[r["KID_x1e3"] for r in rows if isinstance(r["KID_x1e3"],float)]
         ic_vals=[r["IC_LPIPS"] for r in rows if isinstance(r["IC_LPIPS"],float)]
-        print("mean KIDx1e3",float(np.mean(kid_vals)),"mean IC-LPIPS",float(np.mean(ic_vals)),"wrote",out)
+        is_vals=[r["IS"] for r in rows if isinstance(r["IS"],float)]
+        print("mean IS",float(np.mean(is_vals)) if is_vals else None,"mean KIDx1e3",float(np.mean(kid_vals)),"mean IC-LPIPS",float(np.mean(ic_vals)),"wrote",out)
 if __name__=="__main__": main()

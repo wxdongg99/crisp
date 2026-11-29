@@ -273,3 +273,20 @@ larger than the GT line, and several v1 contours are not visibly centered on the
 GT anomaly. This is a property of the current Qwen 64-channel aggregate LFP at
 512, not a visualization-only artifact. LFP v1 and v3 have the same area by
 construction; only the shape differs slightly.
+
+
+## SDXL 10k IS (added)
+
+Script now also computes Inception Score:
+`explore/eval_kid_iclpips_zju.py`  
+Output: `explore/kid_iclpips_is_sdxl10k.csv`
+
+IS: 500 generated images per pattern, resize 299, 10 splits, higher is better.
+
+| pattern | IS | IS std |
+|---|---:|---:|
+| pattern16 | 2.4047 | 0.1351 |
+| pattern17 | 2.0680 | 0.1726 |
+| pattern18 | 2.0045 | 0.1283 |
+| pattern19 | 1.9663 | 0.0853 |
+| mean | **2.1109** | — |
