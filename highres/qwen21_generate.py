@@ -50,7 +50,7 @@ def load_mask(path: str, size: int, vae, project: str) -> Image.Image:
     mask = Image.open(path).convert("L").resize((size, size), Image.Resampling.NEAREST)
     mask = Image.fromarray(((np.asarray(mask) > 127).astype(np.uint8) * 255), mode="L")
     if project == "lfp_v3":
-        mask = lfp_v3_mask_qwen(mask, vae, vae_scale=16, cache_key=path)
+        mask = lfp_v3_mask_qwen(mask, vae, vae_scale=16, cache_key=path, max_ratio=2.0)
     return mask
 
 

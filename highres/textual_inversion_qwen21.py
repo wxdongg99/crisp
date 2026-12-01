@@ -299,11 +299,17 @@ def lfp_area_ratio_qwen(mask_pil: Image.Image, vae, vae_scale: int = 16,
 
 def lfp_v3_mask_qwen(
     mask_pil: Image.Image, vae, vae_scale: int = 16, cache_key: str = "",
-    ratio: float | None = None,
+    ratio: float | None = None, max_ratio: float = 2.0,
 ) -> Image.Image:
-    """LFP v3: max-pool support of the raw mask, nearest-dilated to the LFP v1 area."""
+    """LFP v3: max-pool support of the raw mask, nearest-dilated to the LFP v1 area.
+
+    ``max_ratio`` caps the expansion for thin defects; without it the aggregate
+    Qwen response can cover 5–9x the raw line and destroy the local geometry.
+    """
     if ratio is None:
         ratio = lfp_area_ratio_qwen(mask_pil, vae, vae_scale, cache_key)
+    if max_ratio and max_ratio > 0:
+        ratio = min(float(ratio), float(max_ratio))
     raw_area = int((np.asarray(mask_pil.convert("L")) > 127).sum())
     target = int(round(raw_area * ratio))
     return _nearest_dilate_to_area(mask_pil, target, vae_scale)
