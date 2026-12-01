@@ -217,7 +217,9 @@ def main():
         if args.hires:
             hi = args.hires
             t1 = time.time()
-            up = source.resize((hi, hi), Image.Resampling.BICUBIC)
+            # High-res stage must start from the generated 1024 image, not the
+            # clean source, otherwise the refine pass erases the generated defect.
+            up = image.resize((hi, hi), Image.Resampling.BICUBIC)
             up_mask = resize_mask(mask, hi)
             up_mask_raw = resize_mask(raw_mask, hi)
             if args.hires_mode == "latent_upscale_img2img":
