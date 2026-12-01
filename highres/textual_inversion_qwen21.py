@@ -358,7 +358,7 @@ def load_dynamic_pair(img_path, mask_path, size, device, vae=None, mask_project=
     ) * 255
     mask = Image.fromarray(mask, mode="L")
     if mask_project == "lfp_v3":
-        mask = lfp_v3_mask_qwen(mask, vae, vae_scale=16, ratio=ratio)
+        mask = lfp_v3_mask_qwen(mask, vae, vae_scale=16, ratio=ratio, max_ratio=2.0)
     it = transforms.ToTensor()(img).unsqueeze(0)
     mt = (transforms.ToTensor()(mask).unsqueeze(0) > 0.5).float()
     it4 = torch.cat([it * 2 - 1, torch.ones_like(it[:, :1])], dim=1)  # RGB + opaque alpha
