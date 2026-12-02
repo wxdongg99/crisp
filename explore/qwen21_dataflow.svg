@@ -1,0 +1,163 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="2400" height="2450" viewBox="0 0 2400 2450">
+<defs>
+  <marker id="a" markerWidth="12" markerHeight="12" refX="9" refY="4" orient="auto"><path d="M0,0 L0,8 L11,4 z" fill="#334155"/></marker>
+  <marker id="r" markerWidth="12" markerHeight="12" refX="9" refY="4" orient="auto"><path d="M0,0 L0,8 L11,4 z" fill="#dc2626"/></marker>
+  <filter id="sh" x="-20%" y="-20%" width="140%" height="140%"><feDropShadow dx="0" dy="3" stdDeviation="4" flood-color="#0f172a" flood-opacity="0.12"/></filter>
+  <style>
+    .title{font-family:system-ui,sans-serif;font-size:34px;font-weight:750;fill:#0f172a}
+    .sub{font-family:system-ui,sans-serif;font-size:16px;fill:#475569}
+    .panelTitle{font-family:system-ui,sans-serif;font-size:19px;font-weight:750;fill:#0f172a}
+    .box{fill:#fff;stroke:#64748b;stroke-width:2;rx:12;filter:url(#sh)}
+    .blue{fill:#eff6ff;stroke:#2563eb;stroke-width:2;rx:12;filter:url(#sh)}
+    .green{fill:#ecfdf5;stroke:#059669;stroke-width:2;rx:12;filter:url(#sh)}
+    .orange{fill:#fff7ed;stroke:#ea580c;stroke-width:2;rx:12;filter:url(#sh)}
+    .red{fill:#fef2f2;stroke:#dc2626;stroke-width:2;rx:12;filter:url(#sh)}
+    .purple{fill:#f5f3ff;stroke:#7c3aed;stroke-width:2;rx:12;filter:url(#sh)}
+    .gray{fill:#f8fafc;stroke:#64748b;stroke-width:2;rx:12;filter:url(#sh)}
+    .dark{fill:#0f172a;stroke:#020617;stroke-width:2;rx:12;filter:url(#sh)}
+    .lbl{font-family:system-ui,sans-serif;font-size:17px;font-weight:650;fill:#0f172a}
+    .sm{font-family:system-ui,sans-serif;font-size:14px;fill:#334155}
+    .tiny{font-family:system-ui,sans-serif;font-size:12px;fill:#475569}
+    .white{font-family:system-ui,sans-serif;font-size:16px;font-weight:700;fill:#fff}
+    .wt{font-family:system-ui,sans-serif;font-size:12px;fill:#cbd5e1}
+    .line{stroke:#334155;stroke-width:2.6;fill:none;marker-end:url(#a)}
+    .redline{stroke:#dc2626;stroke-width:3.4;fill:none;marker-end:url(#r)}
+    .dashRed{stroke:#dc2626;stroke-width:3;fill:none;stroke-dasharray:10 7;marker-end:url(#r)}
+    .section{fill:#f1f5f9;stroke:#cbd5e1;stroke-width:1.5;rx:18}
+    .detail{fill:#f8fafc;stroke:#94a3b8;stroke-width:1.8;rx:18}
+  </style>
+</defs>
+<rect width="2400" height="2450" fill="#ffffff"/>
+<text x="35" y="45" class="title">Qwen-Image 2.1: data-flow architecture</text>
+<text x="35" y="72" class="sub">Two input branches -> joint text/image sequence -> 32 single-stream DiT blocks -> velocity -> VAE decoder. Red path = trainable 4x4096 TI vectors.</text>
+
+<!-- TEXT PANEL -->
+<rect x="30" y="92" width="1150" height="435" class="section"/>
+<text x="48" y="120" class="panelTitle">1) Text branch: Qwen3-VL + TI injection</text>
+<!-- row 1 -->
+<rect x="50" y="140" width="170" height="66" class="blue"/><text x="62" y="164" class="lbl">Prompt</text><text x="62" y="184" class="tiny">imagenet template</text>
+<rect x="240" y="140" width="170" height="66" class="blue"/><text x="252" y="164" class="lbl">Qwen tokenizer</text><text x="252" y="184" class="tiny">left padding</text>
+<rect x="430" y="140" width="230" height="66" class="red"/><text x="442" y="164" class="lbl">Placeholder + TI</text><text x="442" y="184" class="tiny">1 token -> 4 vectors [4,4096]</text>
+<rect x="680" y="140" width="170" height="66" class="red"/><text x="692" y="164" class="lbl">Mask expand</text><text x="692" y="184" class="tiny">1 -> 4 positions</text>
+<path d="M220,173 L238,173" class="line"/><path d="M410,173 L428,173" class="line"/><path d="M660,173 L678,173" class="redline"/>
+<!-- qwen -->
+<rect x="50" y="232" width="1080" height="78" class="green"/>
+<text x="64" y="256" class="lbl">Qwen3-VL text encoder (only text encoder; no CLIP / no pooled vector)</text>
+<text x="64" y="277" class="tiny">36 language layers | hidden 4096 | 32 Q heads x 128 | 8 KV heads | SwiGLU FFN 12288 | RMSNorm | RoPE</text>
+<text x="64" y="296" class="tiny">vision tower is ViT and is unused for text-to-image; the TI vectors enter through the placeholder embedding</text>
+<path d="M765,206 L765,230" class="redline"/>
+<!-- row 3 -->
+<rect x="50" y="338" width="230" height="68" class="gray"/><text x="62" y="362" class="lbl">Last hidden</text><text x="62" y="382" class="tiny">[B, L+3, 4096], RMSNorm off</text>
+<rect x="300" y="338" width="190" height="68" class="gray"/><text x="312" y="362" class="lbl">Drop prefix</text><text x="312" y="382" class="tiny">_drop_idx = 14</text>
+<rect x="510" y="338" width="260" height="68" class="purple"/><text x="522" y="362" class="lbl">txt_in projection</text><text x="522" y="382" class="tiny">4096 -> 4096</text>
+<rect x="790" y="338" width="340" height="68" class="blue"/><text x="802" y="360" class="lbl" font-size="16"><tspan font-weight="750">TEXT TOKENS</tspan> [B, L, 4096]</text><text x="802" y="382" class="tiny">exit of text branch</text>
+<path d="M280,372 L298,372" class="line"/><path d="M490,372 L508,372" class="line"/><path d="M770,372 L788,372" class="redline"/>
+<path d="M764,306 L764,336" class="line"/><text x="772" y="328" class="tiny" fill="#dc2626">TI path</text>
+<path d="M960,406 L960,520" class="redline"/><text x="970" y="455" class="tiny" fill="#dc2626">text conditions enter joint</text>
+
+<!-- IMAGE PANEL -->
+<rect x="1220" y="92" width="1150" height="435" class="section"/>
+<text x="1238" y="120" class="panelTitle">2) Image branch: VAE CNN encoder + latent tokens</text>
+<rect x="1240" y="140" width="170" height="66" class="blue"/><text x="1252" y="164" class="lbl">Image</text><text x="1252" y="184" class="tiny">RGB + alpha, 4ch</text>
+<rect x="1440" y="140" width="320" height="66" class="orange"/><text x="1452" y="164" class="lbl">Qwen VAE CNN encoder</text><text x="1452" y="184" class="tiny">Conv3D + ResBlock, 4x downsample</text>
+<rect x="1790" y="140" width="220" height="66" class="orange"/><text x="1802" y="164" class="lbl">Latent z</text><text x="1802" y="184" class="tiny">[B, 64, H/16, W/16]</text>
+<rect x="2040" y="140" width="170" height="66" class="purple"/><text x="2052" y="164" class="lbl">img_in</text><text x="2052" y="184" class="tiny">64 -> 4096</text>
+<path d="M1410,173 L1438,173" class="line"/><path d="M1760,173 L1788,173" class="line"/><path d="M2010,173 L2038,173" class="line"/>
+<path d="M2125,206 L2125,336" class="line"/>
+<rect x="1910" y="338" width="300" height="68" class="orange"/><text x="1922" y="360" class="lbl" font-size="16"><tspan font-weight="750">IMAGE TOKENS</tspan></text><text x="1922" y="382" class="tiny">[B, H/16*W/16, 4096]</text>
+<!-- VAE detail inset in panel -->
+<rect x="1240" y="252" width="1110" height="66" class="gray"/>
+<text x="1252" y="274" class="lbl">CNN encoder internals</text>
+<text x="1252" y="294" class="tiny">Conv3D in -> DownBlock 1 -> DownBlock 2 -> DownBlock 3 -> DownBlock 4 -> Mid Attn+ResBlock -> Conv3D out -> 64ch latent</text>
+<text x="1252" y="311" class="tiny">ResBlock = Conv3D + GroupNorm + SiLU + Conv3D; 2048 input: 128x128 latent = 16,384 image tokens; 1024: 64x64 = 4,096</text>
+<path d="M1780,405 L1780,520" class="line"/><text x="1790" y="455" class="tiny">image tokens enter joint</text>
+
+<!-- JOINT -->
+<rect x="850" y="540" width="700" height="78" class="purple"/>
+<text x="863" y="564" class="lbl" font-size="18">JOINT SEQUENCE</text>
+<text x="863" y="586" class="tiny">concat text tokens + target image tokens -> [B, L + H*W, 4096]</text>
+<text x="863" y="605" class="tiny">single stream: text and image tokens share one self-attention</text>
+<path d="M960,408 L960,538" class="redline"/><path d="M1780,406 L1780,520 L1552,520 L1552,538" class="line"/>
+<!-- main DiT stack -->
+<rect x="900" y="655" width="600" height="72" class="dark"/><text x="925" y="688" class="white">DiT block 1</text>
+<rect x="900" y="742" width="600" height="72" class="dark"/><text x="925" y="775" class="white">DiT block 2</text>
+<rect x="900" y="829" width="600" height="50" class="dark"/><text x="925" y="860" class="white">... x 32 blocks</text>
+<rect x="900" y="894" width="600" height="72" class="dark"/><text x="925" y="927" class="white">DiT block 32</text>
+<path d="M1200,618 L1200,653" class="line"/><path d="M1200,727 L1200,740" class="line"/><path d="M1200,814 L1200,827" class="line"/><path d="M1200,879 L1200,892" class="line"/>
+<rect x="900" y="986" width="600" height="64" class="orange"/><text x="914" y="1010" class="lbl">proj_out</text><text x="914" y="1030" class="tiny">Linear 4096 -> 64; predicted velocity</text>
+<rect x="900" y="1070" width="600" height="64" class="blue"/><text x="914" y="1094" class="lbl">target token velocity [B, H*W, 64]</text><text x="914" y="1114" class="tiny">flow-matching velocity</text>
+<rect x="870" y="1154" width="660" height="76" class="orange"/><text x="884" y="1178" class="lbl">VAE CNN decoder</text><text x="884" y="1198" class="tiny">Conv3D + ResBlock; 4x upsample; 64ch latent -> RGB + alpha</text>
+<rect x="900" y="1250" width="600" height="62" class="blue"/><text x="914" y="1272" class="lbl" font-size="18">OUTPUT IMAGE 2048 / 1024</text>
+<path d="M1200,966 L1200,984" class="line"/><path d="M1200,1050 L1200,1068" class="line"/><path d="M1200,1134 L1200,1152" class="line"/><path d="M1200,1230 L1200,1248" class="line"/>
+
+<!-- DETAIL DIT -->
+<rect x="30" y="1360" width="1160" height="1010" class="detail"/>
+<text x="48" y="1390" class="panelTitle">DETAIL A: inside one QwenImage21 DiT block (vertical data flow)</text>
+<!-- vertical chain left -->
+<rect x="55" y="1415" width="490" height="48" class="blue"/><text x="68" y="1446" class="lbl">h in [B, L+HW, 4096]</text>
+<rect x="55" y="1478" width="490" height="48" class="gray"/><text x="68" y="1509" class="lbl">img_norm1 (LayerNorm, no affine)</text>
+<rect x="55" y="1541" width="490" height="48" class="purple"/><text x="68" y="1572" class="lbl">x * (1 + mod1.scale)</text>
+<rect x="55" y="1604" width="490" height="48" class="green"/><text x="68" y="1635" class="lbl">QKV: to_q / to_k / to_v (4096 -> 4096)</text>
+<rect x="55" y="1667" width="490" height="48" class="green"/><text x="68" y="1698" class="lbl">RMSNorm q / k, per head 128</text>
+<rect x="55" y="1730" width="490" height="48" class="orange"/><text x="68" y="1761" class="lbl">3-axis RoPE: frame/height/width 16/56/56</text>
+<rect x="55" y="1793" width="490" height="48" class="dark"/><text x="68" y="1824" class="white">block-causal self-attention, 32 heads x 128</text>
+<rect x="55" y="1856" width="490" height="48" class="green"/><text x="68" y="1887" class="lbl">to_out (4096 -> 4096)</text>
+<rect x="55" y="1919" width="490" height="48" class="red"/><text x="68" y="1950" class="lbl">gate1 * attention + residual add</text>
+<rect x="55" y="1982" width="490" height="48" class="gray"/><text x="68" y="2013" class="lbl">img_norm2 (LayerNorm, no affine)</text>
+<rect x="55" y="2045" width="490" height="48" class="purple"/><text x="68" y="2076" class="lbl">x * (1 + mod2.scale)</text>
+<rect x="55" y="2108" width="490" height="48" class="orange"/><text x="68" y="2139" class="lbl">FFN / SwiGLU: SiLU\(Wg x\) * Wu x</text>
+<!-- chain arrows -->
+<path d="M300,1463 L300,1476" class="line"/><path d="M300,1526 L300,1539" class="line"/><path d="M300,1589 L300,1602" class="line"/><path d="M300,1652 L300,1665" class="line"/><path d="M300,1715 L300,1728" class="line"/><path d="M300,1778 L300,1791" class="line"/><path d="M300,1841 L300,1854" class="line"/><path d="M300,1904 L300,1917" class="line"/><path d="M300,1967 L300,1980" class="line"/><path d="M300,2030 L300,2043" class="line"/><path d="M300,2093 L300,2106" class="line"/>
+<!-- right side modulation etc -->
+<rect x="590" y="1415" width="560" height="120" class="red"/><text x="604" y="1440" class="lbl">Shared modulation (all 32 blocks)</text><text x="604" y="1462" class="tiny">timestep -> TimestepEmbedding 4096 -> SiLU -> Linear -> 16384</text><text x="604" y="1482" class="tiny">[mod1.scale, mod1.gate, mod2.scale, mod2.gate]</text><text x="604" y="1502" class="tiny">causal_condition: text/condition tokens use t=0; target uses sampled t</text>
+<rect x="590" y="1550" width="560" height="100" class="purple"/><text x="604" y="1576" class="lbl">RoPE position detail</text><text x="604" y="1598" class="tiny">text: shared frame/height/width position advances</text><text x="604" y="1618" class="tiny">image: frame frozen; H/W grid centered at 0</text><text x="604" y="1638" class="tiny">axis split 16 + 56 + 56 = 128 = head_dim</text>
+<rect x="590" y="1665" width="560" height="95" class="gray"/><text x="604" y="1690" class="lbl">Residual rule</text><text x="604" y="1712" class="tiny">h = h + tanh(gate1) * attention</text><text x="604" y="1732" class="tiny">h = h + tanh(gate2) * FFN</text><text x="604" y="1752" class="tiny">one shared modulation; no per-block modulation weights</text>
+<rect x="590" y="1775" width="560" height="80" class="gray"/><text x="604" y="1800" class="lbl">Final output</text><text x="604" y="1822" class="tiny">norm_out (AdaLayerNormContinuous)</text><text x="604" y="1842" class="tiny">proj_out 4096 -> 64 velocity</text>
+
+<rect x="55" y="2171" width="490" height="48" class="orange"/><text x="68" y="2202" class="lbl">down projection 12288 -> 4096</text>
+<rect x="55" y="2234" width="490" height="48" class="red"/><text x="68" y="2265" class="lbl">gate2 * FFN + residual add</text>
+<rect x="55" y="2297" width="490" height="48" class="blue"/><text x="68" y="2328" class="lbl">h out [B, L+HW, 4096]</text>
+<path d="M300,2156 L300,2169" class="line"/><path d="M300,2219 L300,2232" class="line"/><path d="M300,2282 L300,2295" class="line"/>
+<text x="590" y="2200" class="tiny">one block returns h; repeat 32 times</text>
+<!-- DETAIL CNN -->
+<rect x="1210" y="1360" width="1160" height="1010" class="detail"/>
+<text x="1228" y="1390" class="panelTitle">DETAIL B: VAE CNN encoder / decoder</text>
+<!-- encoder chain -->
+<text x="1245" y="1425" class="lbl" fill="#ea580c">CNN encoder</text>
+<rect x="1235" y="1445" width="140" height="62" class="orange"/><text x="1247" y="1470" class="lbl" font-size="13">Image 4ch</text><text x="1247" y="1488" class="tiny">RGB+alpha</text>
+<rect x="1390" y="1445" width="145" height="62" class="orange"/><text x="1402" y="1470" class="lbl" font-size="13">Conv3D in</text><text x="1402" y="1488" class="tiny">patch embed</text>
+<rect x="1550" y="1445" width="145" height="62" class="orange"/><text x="1562" y="1470" class="lbl" font-size="13">DownBlock 1</text><text x="1562" y="1488" class="tiny">ResBlock + stride</text>
+<rect x="1710" y="1445" width="145" height="62" class="orange"/><text x="1722" y="1470" class="lbl" font-size="13">DownBlock 2</text><text x="1722" y="1488" class="tiny">ResBlock + stride</text>
+<rect x="1870" y="1445" width="145" height="62" class="orange"/><text x="1882" y="1470" class="lbl" font-size="13">DownBlock 3</text><text x="1882" y="1488" class="tiny">ResBlock + stride</text>
+<rect x="2030" y="1445" width="145" height="62" class="orange"/><text x="2042" y="1470" class="lbl" font-size="13">DownBlock 4</text><text x="2042" y="1488" class="tiny">ResBlock + stride</text>
+<rect x="2190" y="1445" width="145" height="62" class="orange"/><text x="2202" y="1470" class="lbl" font-size="13">Mid Attn+Res</text><text x="2202" y="1488" class="tiny">bottleneck</text>
+<path d="M1378,1476 L1388,1476" class="line"/><path d="M1538,1476 L1548,1476" class="line"/><path d="M1698,1476 L1708,1476" class="line"/><path d="M1858,1476 L1868,1476" class="line"/><path d="M2018,1476 L2028,1476" class="line"/><path d="M2178,1476 L2188,1476" class="line"/>
+<!-- latent -->
+<rect x="1605" y="1545" width="330" height="62" class="orange"/><text x="1617" y="1570" class="lbl">latent [B,64,H/16,W/16]</text><text x="1617" y="1588" class="tiny">Conv3D out -> mean/std normalize</text>
+<path d="M2262,1507 L2262,1576 L1937,1576" class="line"/>
+<!-- decoder chain -->
+<text x="1245" y="1640" class="lbl" fill="#ea580c">CNN decoder</text>
+<rect x="1235" y="1660" width="145" height="62" class="orange"/><text x="1247" y="1685" class="lbl" font-size="13">Conv3D in</text><text x="1247" y="1703" class="tiny">64ch</text>
+<rect x="1395" y="1660" width="145" height="62" class="orange"/><text x="1407" y="1685" class="lbl" font-size="13">Mid Attn+Res</text><text x="1407" y="1703" class="tiny">bottleneck</text>
+<rect x="1555" y="1660" width="145" height="62" class="orange"/><text x="1567" y="1685" class="lbl" font-size="13">UpBlock 4</text><text x="1567" y="1703" class="tiny">upsample+ResBlock</text>
+<rect x="1715" y="1660" width="145" height="62" class="orange"/><text x="1727" y="1685" class="lbl" font-size="13">UpBlock 3</text><text x="1727" y="1703" class="tiny">upsample+ResBlock</text>
+<rect x="1875" y="1660" width="145" height="62" class="orange"/><text x="1887" y="1685" class="lbl" font-size="13">UpBlock 2</text><text x="1887" y="1703" class="tiny">upsample+ResBlock</text>
+<rect x="2035" y="1660" width="145" height="62" class="orange"/><text x="2047" y="1685" class="lbl" font-size="13">UpBlock 1</text><text x="2047" y="1703" class="tiny">upsample+ResBlock</text>
+<rect x="2195" y="1660" width="145" height="62" class="orange"/><text x="2207" y="1685" class="lbl" font-size="13">Conv3D out</text><text x="2207" y="1703" class="tiny">RGB+alpha</text>
+<path d="M1770,1607 L1770,1638" class="line"/><path d="M1380,1691 L1393,1691" class="line"/><path d="M1540,1691 L1553,1691" class="line"/><path d="M1700,1691 L1713,1691" class="line"/><path d="M1860,1691 L1873,1691" class="line"/><path d="M2020,1691 L2033,1691" class="line"/><path d="M2180,1691 L2193,1691" class="line"/>
+<rect x="1235" y="1775" width="1100" height="110" class="gray"/>
+<text x="1248" y="1800" class="lbl">CNN / VAE facts</text>
+<text x="1248" y="1822" class="tiny">ResBlock = Conv3D + GroupNorm + SiLU + Conv3D; temporal length = 1</text>
+<text x="1248" y="1842" class="tiny">4x downsample in encoder; 4x upsample in decoder; latent 64 channels</text>
+<text x="1248" y="1862" class="tiny">2048 input: 128x128 latent = 16,384 image tokens; 1024 input: 64x64 = 4,096 image tokens</text>
+<rect x="1235" y="1900" width="1100" height="175" class="red"/>
+<text x="1248" y="1925" class="lbl">TI INJECTION PATH (red)</text>
+<text x="1248" y="1948" class="tiny">1 placeholder token -> 4 learned vectors [4,4096] -> expanded attention mask (1 -> 4)</text>
+<text x="1248" y="1969" class="tiny">Qwen3-VL -> txt_in -> text tokens -> text positions inside the joint sequence</text>
+<text x="1248" y="1990" class="tiny">only the 4x4096 vectors are trainable; Qwen3-VL, DiT and VAE are frozen</text>
+<text x="1248" y="2011" class="tiny">block-causal attention: text causal, image blocks bidirectional</text>
+<text x="1248" y="2032" class="tiny">img_mask: one VLM image slot = 2x2 latent tokens; slots = target_tokens / 4</text>
+<text x="1248" y="2053" class="tiny">causal_condition=True: text/condition tokens use t=0; target image uses sampled t</text>
+<!-- footer -->
+<text x="35" y="2415" class="tiny">Configs: Qwen3-VL hidden 4096 / 36 layers / 32 Q heads x128 / 8 KV heads; DiT 32 blocks / inner 4096 / 32 heads x128 / MLP 12288 / RoPE 16+56+56; VAE 4ch / 16x / 64ch.</text>
+</svg>
