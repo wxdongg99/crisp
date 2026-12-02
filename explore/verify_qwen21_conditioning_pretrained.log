@@ -1,0 +1,8 @@
+Loading checkpoint shards:   0%|          | 0/2 [00:00<?, ?it/s]Loading checkpoint shards: 100%|██████████| 2/2 [00:00<00:00, 115.43it/s]
+PRETRAINED LOADED
+BLOCK0 CHILDREN: ['img_norm1', 'attn', 'img_norm2', 'img_mlp']
+ATTN2/CROSS NAMES: []
+N attention modules: 32 N blocks 32
+OUTPUT (1, 9, 64)
+ATTN INPUT SHAPES [(1, 9, 4096), (1, 9, 4096), (1, 9, 4096)] [(1, 9, 4096), (1, 9, 4096)]
+N hooks 32 unique lengths [9] expected 9
