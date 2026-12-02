@@ -1,0 +1,9 @@
+There are modules in QwenImage21Transformer2DModel that should be kept in float32: []. Casting directly with `to()` can lead to inconsistent results; set `torch_dtype` in `from_pretrained()` instead to keep these modules in float32.
+BLOCK0 CHILDREN: ['img_norm1', 'attn', 'img_norm2', 'img_mlp']
+ATTN2/CROSS NAMES: []
+N attention modules: 32
+N transformer blocks: 32
+OUTPUT: (1, 9, 64)
+SELF-ATTN INPUT SHAPES first/mid/last: [(1, 9, 4096), (1, 9, 4096), (1, 9, 4096)] [(1, 9, 4096), (1, 9, 4096), (1, 9, 4096)] [(1, 9, 4096), (1, 9, 4096)]
+N hooks: 32 unique token lengths: [9]
+expected joint length: 9
