@@ -1,0 +1,187 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1750" height="1220" viewBox="0 0 1750 1220">
+<defs>
+  <marker id="a" markerWidth="10" markerHeight="10" refX="8" refY="3" orient="auto"><path d="M0,0 L0,6 L9,3 z" fill="#334155"/></marker>
+  <marker id="r" markerWidth="10" markerHeight="10" refX="8" refY="3" orient="auto"><path d="M0,0 L0,6 L9,3 z" fill="#dc2626"/></marker>
+  <marker id="b" markerWidth="10" markerHeight="10" refX="8" refY="3" orient="auto"><path d="M0,0 L0,6 L9,3 z" fill="#2563eb"/></marker>
+  <style>
+    .title{font-family:system-ui,sans-serif;font-size:30px;font-weight:700;fill:#0f172a}
+    .sub{font-family:system-ui,sans-serif;font-size:15px;fill:#475569}
+    .panel{font-family:system-ui,sans-serif;font-size:20px;font-weight:700;fill:#0f172a}
+    .box{fill:#fff;stroke:#475569;stroke-width:2;rx:12}
+    .blue{fill:#eff6ff;stroke:#2563eb;stroke-width:2;rx:12}
+    .green{fill:#ecfdf5;stroke:#059669;stroke-width:2;rx:12}
+    .orange{fill:#fff7ed;stroke:#ea580c;stroke-width:2;rx:12}
+    .red{fill:#fef2f2;stroke:#dc2626;stroke-width:2;rx:12}
+    .purple{fill:#f5f3ff;stroke:#7c3aed;stroke-width:2;rx:12}
+    .gray{fill:#f8fafc;stroke:#64748b;stroke-width:2;rx:12}
+    .lbl{font-family:system-ui,sans-serif;font-size:17px;fill:#0f172a}
+    .sm{font-family:system-ui,sans-serif;font-size:14px;fill:#334155}
+    .tiny{font-family:system-ui,sans-serif;font-size:12px;fill:#475569}
+    .mono{font-family:ui-monospace,monospace;font-size:13px;fill:#0f172a}
+    .line{stroke:#334155;stroke-width:2.2;fill:none;marker-end:url(#a)}
+    .lineRed{stroke:#dc2626;stroke-width:3;fill:none;marker-end:url(#r)}
+    .lineBlue{stroke:#2563eb;stroke-width:2.5;fill:none;marker-end:url(#b)}
+    .section{fill:#f1f5f9;stroke:#cbd5e1;stroke-width:1.5;rx:16}
+  </style>
+</defs>
+<rect width="1750" height="1220" fill="#fff"/>
+<text x="35" y="42" class="title">Qwen-Image 2.1 architecture and text-conditioning injection</text>
+<text x="35" y="66" class="sub">Qwen3-VL text encoder (one encoder) + 32-layer single-stream QwenImage21 DiT + 64-channel VAE. Red path = trainable 4x4096 TI vectors.</text>
+
+<!-- Panel 1 text -->
+<rect x="25" y="84" width="825" height="365" class="section"/>
+<text x="45" y="114" class="panel">1) Text encoder and TI vector injection</text>
+<rect x="45" y="136" width="150" height="76" class="blue"/>
+<text x="57" y="164" class="lbl">Prompt template</text>
+<text x="57" y="186" class="tiny">"a photo of a {}"</text>
+<text x="57" y="202" class="tiny">imagenet template</text>
+<rect x="225" y="136" width="150" height="76" class="box"/>
+<text x="237" y="164" class="lbl">Qwen tokenizer</text>
+<text x="237" y="186" class="tiny">prompt_template_t2i</text>
+<text x="237" y="202" class="tiny">left padding</text>
+<rect x="405" y="136" width="225" height="76" class="red"/>
+<text x="417" y="158" class="lbl">Placeholder &lt;pattern16&gt;</text>
+<text x="417" y="178" class="tiny">TI: 1 token -> 4 learned vectors</text>
+<text x="417" y="194" class="tiny">vec shape [4, 4096]</text>
+<rect x="660" y="136" width="170" height="76" class="red"/>
+<text x="672" y="158" class="lbl">Expand mask</text>
+<text x="672" y="178" class="tiny">1 -> 4 positions</text>
+<text x="672" y="194" class="tiny">only vec trainable</text>
+<path d="M195,174 L223,174" class="line"/>
+<path d="M375,174 L403,174" class="line"/>
+<path d="M630,174 L658,174" class="lineRed"/>
+<rect x="45" y="242" width="785" height="86" class="green"/>
+<text x="60" y="266" class="lbl">Qwen3-VL text encoder (Qwen3VLForConditionalGeneration, language model path only for T2I)</text>
+<text x="60" y="288" class="tiny">36 transformer layers | hidden 4096 | 32 heads x 128 | vocab 151936 | last hidden states used</text>
+<text x="60" y="308" class="tiny">No separate CLIP; no pooled text embedding. Image/vision tower is unused for text-only T2I.</text>
+<path d="M462,214 L462,240" class="line"/>
+<rect x="45" y="350" width="250" height="76" class="gray"/>
+<text x="57" y="374" class="lbl">Last hidden states</text>
+<text x="57" y="395" class="tiny">[B, L+3, 4096]</text>
+<text x="57" y="411" class="tiny">final text RMSNorm neutralised</text>
+<rect x="335" y="350" width="200" height="76" class="gray"/>
+<text x="347" y="374" class="lbl">Drop system prefix</text>
+<text x="347" y="395" class="tiny">_drop_idx = 14</text>
+<text x="347" y="411" class="tiny">text tokens [B,L,4096]</text>
+<rect x="575" y="350" width="255" height="76" class="purple"/>
+<text x="587" y="374" class="lbl">txt_in projection</text>
+<text x="587" y="395" class="tiny">Linear 4096 -> 4096</text>
+<text x="587" y="411" class="tiny">inner_dim = 32x128</text>
+<path d="M295,388 L333,388" class="line"/>
+<path d="M535,388 L573,388" class="line"/>
+<path d="M702,388 L702,455" class="lineRed"/>
+<text x="590" y="445" class="tiny" fill="#dc2626">TI path -> joint</text>
+
+<!-- Panel 2 VAE -->
+<rect x="875" y="84" width="850" height="365" class="section"/>
+<text x="895" y="114" class="panel">2) Image VAE and target latent tokens</text>
+<rect x="895" y="136" width="150" height="76" class="blue"/>
+<text x="907" y="164" class="lbl">Image</text>
+<text x="907" y="186" class="tiny">RGB + alpha</text>
+<text x="907" y="202" class="tiny">4 input channels</text>
+<rect x="1075" y="136" width="205" height="76" class="orange"/>
+<text x="1087" y="164" class="lbl">Qwen VAE encoder</text>
+<text x="1087" y="186" class="tiny">AutoencoderKLQwenImage21</text>
+<text x="1087" y="202" class="tiny">downsample 16x</text>
+<rect x="1310" y="136" width="225" height="76" class="orange"/>
+<text x="1322" y="164" class="lbl">Latent</text>
+<text x="1322" y="186" class="tiny">z: [B, 64, H/16, W/16]</text>
+<text x="1322" y="202" class="tiny">mean/std normalised</text>
+<rect x="1560" y="136" width="145" height="76" class="gray"/>
+<text x="1572" y="164" class="lbl">img_in</text>
+<text x="1572" y="186" class="tiny">Linear 64 -> 4096</text>
+<path d="M1045,174 L1073,174" class="line"/>
+<path d="M1280,174 L1308,174" class="line"/>
+<path d="M1535,174 L1558,174" class="line"/>
+<rect x="895" y="250" width="650" height="76" class="gray"/>
+<text x="910" y="274" class="lbl">Target image tokens: (H/16) x (W/16)</text>
+<text x="910" y="296" class="tiny">2048 -> latent 128 x 128 -> 16,384 target tokens</text>
+<text x="910" y="316" class="tiny">1024 -> latent 64 x 64 -> 4,096 target tokens</text>
+<rect x="895" y="352" width="650" height="76" class="blue"/>
+<text x="910" y="376" class="lbl">img_mask: VLM image slots</text>
+<text x="910" y="398" class="tiny">each slot = a 2x2 group of latent tokens</text>
+<text x="910" y="418" class="tiny">slots = target_tokens / 4; repeat_interleave(..., 4)</text>
+<path d="M1438,250 L1438,174" class="lineBlue"/>
+
+<path d="M702,426 L702,468 L260,468 L260,533" class="lineRed" stroke-dasharray="8,6"/>
+<text x="430" y="463" class="tiny" fill="#dc2626">red dashed: injected text features</text>
+
+<!-- Panel 3 joint sequence -->
+<rect x="25" y="475" width="1700" height="285" class="section"/>
+<text x="45" y="505" class="panel">3) Joint sequence: text and target-image tokens share ONE stream</text>
+<rect x="45" y="535" width="430" height="82" class="blue"/>
+<text x="60" y="559" class="lbl">Text tokens</text>
+<text x="60" y="581" class="tiny">[B, L, 4096] after txt_in</text>
+<text x="60" y="599" class="tiny">from Qwen3-VL last hidden state</text>
+<rect x="505" y="535" width="430" height="82" class="orange"/>
+<text x="520" y="559" class="lbl">Target image tokens</text>
+<text x="520" y="581" class="tiny">[B, H/16*W/16, 4096] after img_in</text>
+<text x="520" y="599" class="tiny">denoised latent tokens</text>
+<rect x="965" y="535" width="390" height="82" class="purple"/>
+<text x="980" y="559" class="lbl">joint_hidden_states</text>
+<text x="980" y="581" class="tiny">[B, L + target_tokens, 4096]</text>
+<text x="980" y="599" class="tiny">text + image, single stream</text>
+<rect x="1385" y="535" width="315" height="82" class="gray"/>
+<text x="1400" y="559" class="lbl">img_shapes</text>
+<text x="1400" y="581" class="tiny">[[(1, H/16, W/16)]]</text>
+<text x="1400" y="599" class="tiny">T2I: target image only</text>
+<path d="M475,576 L503,576" class="line"/>
+<path d="M935,576 L963,576" class="line"/>
+<path d="M1355,576 L1383,576" class="line"/>
+<rect x="45" y="645" width="780" height="90" class="red"/>
+<text x="60" y="670" class="lbl">Conditioning injection path (red)</text>
+<text x="60" y="692" class="tiny">text hidden -> txt_in -> joint text positions</text>
+<text x="60" y="712" class="tiny">target image tokens -> img_in -> image positions</text>
+<text x="60" y="730" class="tiny">the TI vectors change the text hidden states, which enter the joint sequence here</text>
+<rect x="855" y="645" width="845" height="90" class="gray"/>
+<text x="870" y="670" class="lbl">Block-causal attention mask</text>
+<text x="870" y="692" class="tiny">q_idx >= kv_idx OR same image block</text>
+<text x="870" y="712" class="tiny">text is causal; each image block is bidirectional; target image sees prompt + its own tokens</text>
+<text x="870" y="730" class="tiny">padded prompt positions are masked out as keys</text>
+
+<!-- Panel 4 DiT block -->
+<rect x="25" y="790" width="1700" height="330" class="section"/>
+<text x="45" y="820" class="panel">4) QwenImage21 single-stream DiT block (x32) and output</text>
+<rect x="45" y="855" width="190" height="95" class="blue"/>
+<text x="57" y="880" class="lbl">joint tokens</text>
+<text x="57" y="902" class="tiny">[B, L+HW, 4096]</text>
+<text x="57" y="920" class="tiny">+ 3-axis RoPE</text>
+<rect x="270" y="855" width="235" height="95" class="green"/>
+<text x="282" y="880" class="lbl">Self-attention</text>
+<text x="282" y="902" class="tiny">32 heads x 128</text>
+<text x="282" y="920" class="tiny">block-causal mask</text>
+<rect x="540" y="855" width="235" height="95" class="orange"/>
+<text x="552" y="880" class="lbl">MLP</text>
+<text x="552" y="902" class="tiny">ratio 3: 4096 -> 12288</text>
+<text x="552" y="920" class="tiny">gate * up -> down</text>
+<rect x="810" y="855" width="245" height="95" class="purple"/>
+<text x="822" y="880" class="lbl">Shared modulation</text>
+<text x="822" y="902" class="tiny">one global projection</text>
+<text x="822" y="920" class="tiny">scale/gate for attn + MLP</text>
+<path d="M235,902 L268,902" class="line"/>
+<path d="M505,902 L538,902" class="line"/>
+<path d="M775,902 L808,902" class="line"/>
+<rect x="1090" y="855" width="610" height="95" class="red"/>
+<text x="1103" y="880" class="lbl">Timestep conditioning</text>
+<text x="1103" y="902" class="tiny">sampled timestep -> timestep MLP -> modulation</text>
+<text x="1103" y="920" class="tiny">causal_condition=True: text/condition-image tokens use t=0; target image tokens use sampled t</text>
+<path d="M810,930 L810,970 L1450,970 L1450,952" class="line" opacity="0.6"/>
+<rect x="45" y="995" width="850" height="95" class="gray"/>
+<text x="60" y="1019" class="lbl">Repeat 32 blocks</text>
+<text x="60" y="1041" class="tiny">same block; no per-block modulation parameters</text>
+<text x="60" y="1061" class="tiny">target-image tokens are the final H/16*W/16 outputs</text>
+<rect x="925" y="995" width="550" height="95" class="orange"/>
+<text x="940" y="1019" class="lbl">proj_out</text>
+<text x="940" y="1041" class="tiny">Linear 4096 -> 64</text>
+<text x="940" y="1061" class="tiny">predict velocity for target latent</text>
+<rect x="1505" y="995" width="195" height="95" class="blue"/>
+<text x="1517" y="1019" class="lbl">VAE decode</text>
+<text x="1517" y="1041" class="tiny">64ch -> RGB+alpha</text>
+<path d="M475,1090 L475,1090" class="line"/>
+<path d="M895,1042 L923,1042" class="line"/>
+<path d="M1475,1042 L1503,1042" class="line"/>
+
+<!-- footer -->
+<text x="35" y="1175" class="sm">Key numbers: Qwen3-VL text encoder hidden 4096 (36 layers, 32 heads x 128). DiT: 32 blocks, inner_dim 4096, 32 heads x 128, MLP ratio 3, RoPE axes [16,56,56], context 4096, VAE 64ch/downsample16.</text>
+<text x="35" y="1197" class="tiny">TI: only the 4 x 4096 placeholder vectors are trainable. Text encoder, DiT and VAE are frozen. Red path marks exactly where the learned token vectors affect the transformer.</text>
+</svg>
