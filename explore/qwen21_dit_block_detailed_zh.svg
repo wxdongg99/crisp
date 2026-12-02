@@ -1,0 +1,252 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="2600" height="2450" viewBox="0 0 2600 2450">
+<defs>
+  <linearGradient id="hdr" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#0f172a"/><stop offset="0.55" stop-color="#1e3a8a"/><stop offset="1" stop-color="#0e7490"/></linearGradient>
+  <linearGradient id="mod" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#fff1f2"/><stop offset="1" stop-color="#ffe4e6"/></linearGradient>
+  <filter id="sh" x="-20%" y="-20%" width="140%" height="140%"><feDropShadow dx="0" dy="4" stdDeviation="5" flood-color="#0f172a" flood-opacity="0.13"/></filter>
+  <marker id="ar" markerWidth="12" markerHeight="12" refX="9" refY="4" orient="auto"><path d="M0,0 L0,8 L11,4 z" fill="#334155"/></marker>
+  <marker id="arr" markerWidth="12" markerHeight="12" refX="9" refY="4" orient="auto"><path d="M0,0 L0,8 L11,4 z" fill="#dc2626"/></marker>
+  <marker id="arb" markerWidth="12" markerHeight="12" refX="9" refY="4" orient="auto"><path d="M0,0 L0,8 L11,4 z" fill="#2563eb"/></marker>
+  <style>
+    .title{font-family:"Noto Sans CJK SC","Microsoft YaHei",system-ui,sans-serif;font-size:34px;font-weight:800;fill:#fff}
+    .sub{font-family:"Noto Sans CJK SC","Microsoft YaHei",system-ui,sans-serif;font-size:15px;fill:#dbeafe}
+    .panel{fill:#f8fafc;stroke:#cbd5e1;stroke-width:1.5;rx:18}
+    .stage{font-family:"Noto Sans CJK SC","Microsoft YaHei",system-ui,sans-serif;font-size:20px;font-weight:800;fill:#0f172a}
+    .lbl{font-family:"Noto Sans CJK SC","Microsoft YaHei",system-ui,sans-serif;font-size:17px;font-weight:700;fill:#0f172a}
+    .code{font-family:"Noto Sans Mono CJK SC","Noto Sans CJK SC","DejaVu Sans Mono",monospace;font-size:14px;fill:#0f172a}
+    .sm{font-family:"Noto Sans CJK SC","Microsoft YaHei",system-ui,sans-serif;font-size:14px;fill:#334155}
+    .tiny{font-family:"Noto Sans CJK SC","Microsoft YaHei",system-ui,sans-serif;font-size:12px;fill:#475569}
+    .white{font-family:"Noto Sans CJK SC","Microsoft YaHei",system-ui,sans-serif;font-size:17px;font-weight:750;fill:#fff}
+    .badge{font-family:"Noto Sans CJK SC","Microsoft YaHei",system-ui,sans-serif;font-size:14px;font-weight:800;fill:#fff}
+    .stagebox{filter:url(#sh)}
+    .line{stroke:#334155;stroke-width:3;fill:none;marker-end:url(#ar)}
+    .redline{stroke:#dc2626;stroke-width:3.2;fill:none;marker-end:url(#arr)}
+    .blueline{stroke:#2563eb;stroke-width:3;fill:none;marker-end:url(#arb)}
+    .dashred{stroke:#dc2626;stroke-width:2.5;fill:none;stroke-dasharray:9 7;marker-end:url(#arr)}
+    .dashblue{stroke:#2563eb;stroke-width:2.5;fill:none;stroke-dasharray:9 7;marker-end:url(#arb)}
+  </style>
+</defs>
+<rect width="2600" height="2450" fill="#fff"/>
+<rect x="24" y="20" width="2552" height="102" rx="16" fill="url(#hdr)"/>
+<text x="52" y="60" class="title">QwenImage21 DiT 模块 — 具体内部结构</text>
+<text x="52" y="88" class="sub">展开 adaLN、QKV/RoPE/块因果注意力与 SwiGLU。文本和图像共享一条联合序列；每个 block 只做一次自注意力；共 32 层。</text>
+<text x="2320" y="62" class="white">x32</text>
+
+<!-- ================= LEFT MAIN FLOW ================= -->
+<rect x="30" y="145" width="1130" height="1900" class="panel"/>
+<text x="55" y="180" class="stage">模块数据流</text>
+<text x="55" y="205" class="sm">S = L + HW = 文本 token 数 + 目标图像 token 数</text>
+
+<!-- input -->
+<rect x="75" y="230" width="980" height="68" rx="12" fill="#eff6ff" stroke="#2563eb" stroke-width="2" class="stagebox"/>
+<text x="94" y="256" class="lbl">输入 h</text><text x="94" y="279" class="code">[B, S, 4096]   文本与图像联合 token</text>
+<path d="M565,298 L565,330" class="line"/>
+
+<!-- A adaLN1 -->
+<rect x="75" y="330" width="980" height="110" rx="12" fill="#f5f3ff" stroke="#7c3aed" stroke-width="2.2" class="stagebox"/>
+<rect x="92" y="346" width="30" height="30" rx="8" fill="#7c3aed"/><text x="101" y="368" class="badge">A1</text>
+<text x="136" y="366" class="lbl">adaLN 1  —  归一化 + 缩放</text>
+<text x="136" y="390" class="code">x = LayerNorm(h, 4096, elementwise_affine=False)</text>
+<text x="136" y="411" class="code">x = x * (1 + mod1.scale)        gate1 = mod1.gate</text>
+<text x="820" y="390" class="tiny">mod1 来自共享调制</text>
+<path d="M565,440 L565,472" class="line"/>
+
+<!-- B attention -->
+<rect x="75" y="472" width="980" height="145" rx="12" fill="#0f172a" stroke="#020617" stroke-width="2.2" class="stagebox"/>
+<rect x="92" y="489" width="30" height="30" rx="8" fill="#2563eb"/><text x="101" y="511" class="badge">B</text>
+<text x="136" y="509" class="white">自注意力 — QKV + RMSNorm + RoPE + 块因果掩码</text>
+<text x="136" y="533" class="tiny" fill="#cbd5e1">32 头 × 128 维 | Q/K 逐头归一化 | 文本因果；图像块内部双向</text>
+<text x="136" y="554" class="tiny" fill="#cbd5e1">目标图像可看全部文本 + 自身图像块 + 条件图像前缀</text>
+<text x="136" y="575" class="tiny" fill="#cbd5e1">out = to_out( softmax(QK^T / sqrt(128) + mask) V )</text>
+<text x="136" y="596" class="tiny" fill="#cbd5e1">没有交叉注意力；Q/K/V 都来自同一份联合 hidden_states</text>
+<path d="M565,617 L565,649" class="line"/>
+
+<!-- residual1 -->
+<rect x="75" y="649" width="980" height="72" rx="12" fill="#fef2f2" stroke="#dc2626" stroke-width="2.2" class="stagebox"/>
+<text x="94" y="675" class="lbl">残差 1</text><text x="94" y="698" class="code">h = h + tanh(gate1) * attention_out</text>
+<path d="M565,721 L565,753" class="line"/>
+
+<!-- A2 adaLN2 -->
+<rect x="75" y="753" width="980" height="110" rx="12" fill="#f5f3ff" stroke="#7c3aed" stroke-width="2.2" class="stagebox"/>
+<rect x="92" y="769" width="30" height="30" rx="8" fill="#7c3aed"/><text x="101" y="791" class="badge">A2</text>
+<text x="136" y="789" class="lbl">adaLN 2  —  归一化 + 缩放</text>
+<text x="136" y="813" class="code">x = LayerNorm(h, 4096, elementwise_affine=False)</text>
+<text x="136" y="834" class="code">x = x * (1 + mod2.scale)        gate2 = mod2.gate</text>
+<text x="820" y="813" class="tiny">mod2 来自共享调制</text>
+<path d="M565,863 L565,895" class="line"/>
+
+<!-- C FFN -->
+<rect x="75" y="895" width="980" height="125" rx="12" fill="#fff7ed" stroke="#ea580c" stroke-width="2.2" class="stagebox"/>
+<rect x="92" y="912" width="30" height="30" rx="8" fill="#ea580c"/><text x="101" y="934" class="badge">C</text>
+<text x="136" y="932" class="lbl">SwiGLU FFN</text>
+<text x="136" y="956" class="code">gate = SiLU(W_gate x)     4096 -> 12288</text>
+<text x="136" y="977" class="code">up   = W_up x             4096 -> 12288</text>
+<text x="136" y="998" class="code">out  = W_down(gate * up)  12288 -> 4096</text>
+<text x="820" y="956" class="tiny">bias=False</text>
+<path d="M565,1020 L565,1052" class="line"/>
+
+<!-- residual2 -->
+<rect x="75" y="1052" width="980" height="72" rx="12" fill="#fef2f2" stroke="#dc2626" stroke-width="2.2" class="stagebox"/>
+<text x="94" y="1078" class="lbl">残差 2</text><text x="94" y="1101" class="code">h = h + tanh(gate2) * ffn_out</text>
+<path d="M565,1124 L565,1156" class="line"/>
+
+<!-- output -->
+<rect x="75" y="1156" width="980" height="68" rx="12" fill="#eff6ff" stroke="#2563eb" stroke-width="2.2" class="stagebox"/>
+<text x="94" y="1182" class="lbl">输出 h</text><text x="94" y="1205" class="code">[B, S, 4096]  -> 第 2 ... 第 32 个 block</text>
+
+<!-- notes in left panel -->
+<rect x="75" y="1260" width="980" height="170" rx="14" fill="#f1f5f9" stroke="#94a3b8" stroke-width="1.5"/>
+<text x="92" y="1288" class="lbl">残差流</text>
+<text x="92" y="1312" class="tiny">h 在各阶段之间不改变形状：[B, S, 4096]</text>
+<text x="92" y="1332" class="tiny">注意力和 FFN 都读取 h 的归一化/缩放副本</text>
+<text x="92" y="1352" class="tiny">两个分支都通过 tanh(门控) 加回</text>
+<text x="92" y="1372" class="tiny">文本前缀一直在流中；目标图像是最后 HW 个 token</text>
+<text x="92" y="1392" class="tiny">没有交叉注意力：文本已经在联合序列里</text>
+<rect x="75" y="1455" width="980" height="200" rx="14" fill="#f8fafc" stroke="#64748b" stroke-width="1.5"/>
+<text x="92" y="1483" class="lbl">共享调制范围</text>
+<text x="92" y="1507" class="tiny">父模型只计算一次调制，供全部 32 个 block 使用</text>
+<text x="92" y="1527" class="tiny">每个 block 得到同一组 4×4096 参数；没有逐 block 的 MLP</text>
+<text x="92" y="1547" class="tiny">文本 / 条件图像 token 使用 t=0 行</text>
+<text x="92" y="1567" class="tiny">目标图像 token 使用当前采样时间步 t 行</text>
+<text x="92" y="1587" class="tiny">A1/A2 标出 scale 与 gate 的使用位置；详见细节 A</text>
+<text x="92" y="1607" class="tiny">块因果注意力与 SwiGLU 见细节 B/C</text>
+
+<!-- ================= DETAIL A: adaLN ================= -->
+<rect x="1190" y="145" width="1380" height="545" class="panel"/>
+<text x="1215" y="180" class="stage">细节 A：adaLN 与共享调制</text>
+<rect x="1215" y="200" width="530" height="170" rx="13" fill="url(#mod)" stroke="#dc2626" stroke-width="2" class="stagebox"/>
+<text x="1232" y="226" class="lbl">时间步 -> 4 组调制张量</text>
+<rect x="1232" y="242" width="170" height="40" rx="8" fill="#fff" stroke="#dc2626"/><text x="1245" y="267" class="sm">时间步 t</text>
+<rect x="1420" y="242" width="150" height="40" rx="8" fill="#fff" stroke="#dc2626"/><text x="1433" y="267" class="sm">+ t=0 行</text>
+<path d="M1402,262 L1418,262" class="redline"/>
+<text x="1232" y="307" class="code">256 维正弦编码 -> TimestepEmbedding 4096</text>
+<text x="1232" y="329" class="code">SiLU -> Linear(4096 -> 16384)</text>
+<text x="1232" y="348" class="tiny">=> mod1.scale/gate + mod2.scale/gate</text>
+<rect x="1770" y="200" width="770" height="150" rx="13" fill="#f8fafc" stroke="#64748b" stroke-width="1.8"/>
+<text x="1788" y="226" class="lbl">逐 token 行选择</text>
+<text x="1788" y="250" class="code">_select_modulation_rows(params, target_token_mask)</text>
+<text x="1788" y="274" class="tiny">target_token_mask 为 True -> 采样 t</text>
+<text x="1788" y="294" class="tiny">False -> t=0（文本 + 条件图像）</text>
+<text x="1788" y="314" class="tiny">因此文本 token 不受当前时间步调制</text>
+<text x="1788" y="336" class="tiny">所有 block 使用同一组选中的调制行</text>
+<!-- adaLN operation -->
+<rect x="1215" y="372" width="1320" height="290" rx="14" fill="#f5f3ff" stroke="#7c3aed" stroke-width="2" class="stagebox"/>
+<text x="1232" y="400" class="lbl">adaLN 内部（每个 block 用两次：先 mod1，后 mod2）</text>
+<!-- h norm -->
+<rect x="1240" y="425" width="265" height="55" rx="9" fill="#fff" stroke="#64748b"/><text x="1254" y="448" class="sm">h  [B,S,4096]</text><text x="1254" y="467" class="tiny">残差流</text>
+<rect x="1535" y="425" width="310" height="55" rx="9" fill="#fff" stroke="#7c3aed"/><text x="1549" y="448" class="sm">LayerNorm(4096, 无仿射参数)</text><text x="1549" y="467" class="tiny">仅归一化</text>
+<rect x="1875" y="425" width="310" height="55" rx="9" fill="#fff" stroke="#7c3aed"/><text x="1889" y="448" class="sm">x = x * (1 + scale)</text><text x="1889" y="467" class="tiny">scale 按 token 选择</text>
+<path d="M1505,452 L1533,452" class="line"/><path d="M1845,452 L1873,452" class="line"/>
+<text x="2205" y="448" class="lbl">x</text><text x="2205" y="467" class="tiny">送往注意力 / FFN</text>
+<path d="M2185,452 L2200,452" class="line"/>
+<!-- gate branch -->
+<rect x="1240" y="505" width="280" height="55" rx="9" fill="#fff" stroke="#dc2626"/><text x="1254" y="528" class="sm">门控 [B,S,4096]</text><text x="1254" y="547" class="tiny">来自同一调制</text>
+<rect x="1550" y="505" width="220" height="55" rx="9" fill="#fff" stroke="#dc2626"/><text x="1564" y="528" class="sm">tanh(gate)</text><text x="1564" y="547" class="tiny">有界门控</text>
+<rect x="1800" y="505" width="300" height="55" rx="9" fill="#fef2f2" stroke="#dc2626"/><text x="1814" y="528" class="sm">h + tanh(gate) * branch</text><text x="1814" y="547" class="tiny">残差合并</text>
+<path d="M1520,532 L1548,532" class="line"/><path d="M1770,532 L1798,532" class="redline"/>
+<text x="1240" y="600" class="tiny">branch = attention_out（adaLN1）或 ffn_out（adaLN2）</text>
+<text x="1240" y="620" class="tiny">两次 adaLN 分别使用 mod1 和 mod2，代码相同</text>
+<text x="1240" y="640" class="tiny">没有 shift 参数：该 QwenImage21 变体只输出 scale</text>
+
+<!-- ================= DETAIL B: ATTENTION ================= -->
+<rect x="1190" y="710" width="1380" height="800" class="panel"/>
+<text x="1215" y="745" class="stage">细节 B：QKV、RMSNorm、RoPE 与块因果注意力</text>
+<!-- x input -->
+<rect x="1215" y="790" width="220" height="150" rx="10" fill="#f5f3ff" stroke="#7c3aed" stroke-width="2"/>
+<text x="1230" y="815" class="lbl">来自 adaLN 的 x</text><text x="1230" y="838" class="code">[B,S,4096]</text>
+<text x="1230" y="862" class="tiny">文本 + 图像联合 token</text>
+<!-- q row -->
+<rect x="1480" y="760" width="220" height="55" rx="9" fill="#ecfdf5" stroke="#059669" stroke-width="2"/><text x="1494" y="783" class="sm">to_q: 4096 -> 4096</text><text x="1494" y="801" class="tiny">bias=False</text>
+<rect x="1730" y="760" width="205" height="55" rx="9" fill="#f8fafc" stroke="#64748b" stroke-width="2"/><text x="1744" y="783" class="sm">重塑</text><text x="1744" y="801" class="tiny">[B,S,32,128]</text>
+<rect x="1965" y="760" width="205" height="55" rx="9" fill="#ecfdf5" stroke="#059669" stroke-width="2"/><text x="1979" y="783" class="sm">RMSNorm（Q）</text><text x="1979" y="801" class="tiny">逐头，dim=128</text>
+<rect x="2200" y="760" width="205" height="55" rx="9" fill="#fff7ed" stroke="#ea580c" stroke-width="2"/><text x="2214" y="783" class="sm">RoPE（Q）</text><text x="2214" y="801" class="tiny">16 / 56 / 56</text>
+<text x="2435" y="791" class="lbl">Q</text>
+<path d="M1435,815 L1478,787" class="line"/><path d="M1700,787 L1728,787" class="line"/><path d="M1935,787 L1963,787" class="line"/><path d="M2170,787 L2198,787" class="line"/><path d="M2405,787 L2430,787" class="line"/>
+<!-- k row -->
+<rect x="1480" y="835" width="220" height="55" rx="9" fill="#ecfdf5" stroke="#059669" stroke-width="2"/><text x="1494" y="858" class="sm">to_k: 4096 -> 4096</text><text x="1494" y="876" class="tiny">bias=False</text>
+<rect x="1730" y="835" width="205" height="55" rx="9" fill="#f8fafc" stroke="#64748b" stroke-width="2"/><text x="1744" y="858" class="sm">重塑</text><text x="1744" y="876" class="tiny">[B,S,32,128]</text>
+<rect x="1965" y="835" width="205" height="55" rx="9" fill="#ecfdf5" stroke="#059669" stroke-width="2"/><text x="1979" y="858" class="sm">RMSNorm（K）</text><text x="1979" y="876" class="tiny">逐头，dim=128</text>
+<rect x="2200" y="835" width="205" height="55" rx="9" fill="#fff7ed" stroke="#ea580c" stroke-width="2"/><text x="2214" y="858" class="sm">RoPE（K）</text><text x="2214" y="876" class="tiny">16 / 56 / 56</text>
+<text x="2435" y="866" class="lbl">K</text>
+<path d="M1435,850 L1478,862" class="line"/><path d="M1700,862 L1728,862" class="line"/><path d="M1935,862 L1963,862" class="line"/><path d="M2170,862 L2198,862" class="line"/><path d="M2405,862 L2430,862" class="line"/>
+<!-- v row -->
+<rect x="1480" y="910" width="220" height="55" rx="9" fill="#ecfdf5" stroke="#059669" stroke-width="2"/><text x="1494" y="933" class="sm">to_v: 4096 -> 4096</text><text x="1494" y="951" class="tiny">bias=False</text>
+<rect x="1730" y="910" width="205" height="55" rx="9" fill="#f8fafc" stroke="#64748b" stroke-width="2"/><text x="1744" y="933" class="sm">重塑</text><text x="1744" y="951" class="tiny">[B,S,32,128]</text>
+<text x="1965" y="943" class="lbl">V</text><text x="1965" y="962" class="tiny">不做 RMSNorm，不做 RoPE</text>
+<path d="M1435,900 L1478,937" class="line"/><path d="M1700,937 L1728,937" class="line"/><path d="M1935,937 L1960,937" class="line"/>
+<!-- attention core -->
+<rect x="1215" y="1010" width="650" height="155" rx="14" fill="#0f172a" stroke="#020617" stroke-width="2.2" class="stagebox"/>
+<text x="1232" y="1040" class="white">块因果注意力</text>
+<text x="1232" y="1066" class="tiny" fill="#e2e8f0">scores = Q K^T / sqrt(128)</text>
+<text x="1232" y="1088" class="tiny" fill="#e2e8f0">scores = scores + mask</text>
+<text x="1232" y="1110" class="tiny" fill="#e2e8f0">attn = softmax(scores)</text>
+<text x="1232" y="1132" class="tiny" fill="#e2e8f0">out = attn V</text>
+<text x="1232" y="1154" class="tiny" fill="#e2e8f0">mask = (q_idx >= kv_idx) OR same_image_block</text>
+<!-- qkv collector arrows -->
+<rect x="1880" y="1010" width="270" height="50" rx="9" fill="#e0e7ff" stroke="#4f46e5" stroke-width="2"/>
+<text x="1894" y="1032" class="sm">Q, K, V</text><text x="1894" y="1051" class="tiny">[B,32,S,128] each</text>
+<path d="M2440,810 L2490,810 L2490,995 L2020,995 L2020,1008" class="line"/>
+<path d="M2440,885 L2480,885 L2480,990 L2010,990 L2010,1008" class="line"/>
+<path d="M1900,937 L1900,1008" class="line"/>
+<path d="M1880,1035 L1867,1035" class="line"/>
+<!-- mask -->
+<rect x="1900" y="1090" width="645" height="150" rx="14" fill="#f8fafc" stroke="#64748b" stroke-width="1.8"/>
+<text x="1916" y="1117" class="lbl">掩码结构</text>
+<text x="1916" y="1140" class="tiny">文本块：因果三角</text>
+<text x="1916" y="1160" class="tiny">目标图像块：全连接</text>
+<text x="1916" y="1180" class="tiny">条件图像：仅自身块</text>
+<text x="1916" y="1200" class="tiny">移除 padding 的 prompt key</text>
+<text x="1916" y="1220" class="tiny">目标 query 可看文本 + 条件图像 + 自身图像</text>
+<!-- attention out -->
+<rect x="1215" y="1200" width="300" height="62" rx="10" fill="#f8fafc" stroke="#64748b" stroke-width="2"/><text x="1229" y="1224" class="lbl">拼接多头</text><text x="1229" y="1245" class="tiny">[B,S,4096]</text>
+<rect x="1545" y="1200" width="300" height="62" rx="10" fill="#ecfdf5" stroke="#059669" stroke-width="2"/><text x="1559" y="1224" class="lbl">to_out: 4096->4096</text><text x="1559" y="1245" class="tiny">dropout=0</text>
+<rect x="1875" y="1200" width="310" height="62" rx="10" fill="#fef2f2" stroke="#dc2626" stroke-width="2"/><text x="1889" y="1224" class="lbl">attention_out</text><text x="1889" y="1245" class="tiny">再接残差 1</text>
+<path d="M1215,1165 L1180,1165 L1180,1230 L1213,1230" class="line"/>
+<path d="M1515,1231 L1543,1231" class="line"/><path d="M1845,1231 L1873,1231" class="line"/>
+<!-- notes -->
+<text x="1215" y="1310" class="tiny">Q/K/V 都来自同一份联合 hidden_states；Q、K 做逐头 RMSNorm + RoPE，V 不做。</text>
+<text x="1215" y="1330" class="tiny">掩码是块因果，不是全因果：每个图像块内部双向。</text>
+<text x="1215" y="1350" class="tiny">T2I 只有目标图像块；前缀是文本。</text>
+<text x="1215" y="1370" class="tiny">启用 K/V cache 时，文本/条件前缀只在 t=0 预填充一次并复用。</text>
+<text x="1215" y="1390" class="tiny">注意力输出按头拼接，经 to_out 投影，再通过 tanh(gate1) 加回。</text>
+
+<!-- ================= DETAIL C: SWIGLU ================= -->
+<rect x="1190" y="1540" width="1380" height="505" class="panel"/>
+<text x="1215" y="1575" class="stage">细节 C：SwiGLU FFN</text>
+<rect x="1215" y="1600" width="250" height="100" rx="10" fill="#f5f3ff" stroke="#7c3aed" stroke-width="2"/><text x="1230" y="1625" class="lbl">来自 adaLN2 的 x</text><text x="1230" y="1648" class="code">[B,S,4096]</text><text x="1230" y="1670" class="tiny">h 的归一化/缩放副本</text>
+<rect x="1505" y="1585" width="260" height="62" rx="10" fill="#fff7ed" stroke="#ea580c" stroke-width="2"/><text x="1519" y="1609" class="lbl">W_gate: 4096 -> 12288</text><text x="1519" y="1630" class="tiny">Linear, bias=False</text>
+<rect x="1505" y="1675" width="260" height="62" rx="10" fill="#fff7ed" stroke="#ea580c" stroke-width="2"/><text x="1519" y="1699" class="lbl">W_up: 4096 -> 12288</text><text x="1519" y="1720" class="tiny">Linear, bias=False</text>
+<rect x="1795" y="1585" width="180" height="62" rx="10" fill="#fff7ed" stroke="#ea580c" stroke-width="2"/><text x="1809" y="1609" class="lbl">SiLU(gate)</text><text x="1809" y="1630" class="tiny">激活</text>
+<rect x="2010" y="1600" width="250" height="62" rx="10" fill="#fef2f2" stroke="#dc2626" stroke-width="2"/><text x="2024" y="1624" class="lbl">逐元素相乘</text><text x="2024" y="1645" class="tiny">SiLU(gate) * up</text>
+<rect x="1505" y="1775" width="260" height="62" rx="10" fill="#fff7ed" stroke="#ea580c" stroke-width="2"/><text x="1519" y="1799" class="lbl">W_down: 12288 -> 4096</text><text x="1519" y="1820" class="tiny">Linear, bias=False</text>
+<rect x="1840" y="1775" width="330" height="62" rx="10" fill="#fef2f2" stroke="#dc2626" stroke-width="2"/><text x="1854" y="1799" class="lbl">ffn_out</text><text x="1854" y="1820" class="tiny">再接残差 2：h + tanh(gate2)*ffn_out</text>
+<path d="M1465,1650 L1503,1616" class="line"/><path d="M1465,1650 L1503,1706" class="line"/>
+<path d="M1765,1616 L1793,1616" class="line"/><path d="M1765,1706 L2008,1651" class="line"/>
+<path d="M1975,1631 L2008,1631" class="line"/>
+<path d="M2135,1662 L2135,1745 L1767,1745 L1767,1773" class="line"/>
+<path d="M1765,1806 L1838,1806" class="line"/>
+<text x="1215" y="1885" class="tiny">SwiGLU = W_down( SiLU(W_gate x) * W_up x )。gate 和 up 都是 4096 -> 12288；down 是 12288 -> 4096。</text>
+<text x="1215" y="1905" class="tiny">所有线性层都没有 bias。FFN 作用于联合序列的每个 token，包括文本前缀。</text>
+<text x="1215" y="1925" class="tiny">残差门 tanh(gate2) 与 SwiGLU 内部的 SiLU 是两个不同的门，不能混。</text>
+<text x="1215" y="1945" class="tiny">gate/up/down 权重在所有 token 位置共享；只是 token 内容不同。</text>
+<text x="1215" y="1975" class="lbl">形状汇总</text>
+<text x="1215" y="1998" class="code">x [B,S,4096] -> gate/up [B,S,12288] -> out [B,S,4096]</text>
+
+<!-- ================= BOTTOM FULL DIT ================= -->
+<rect x="30" y="2070" width="2550" height="345" rx="18" fill="#f1f5f9" stroke="#cbd5e1" stroke-width="1.5"/>
+<text x="55" y="2105" class="stage">该 block 在完整 DiT 中的位置</text>
+<rect x="55" y="2140" width="330" height="95" rx="12" fill="#f5f3ff" stroke="#7c3aed" stroke-width="2" class="stagebox"/>
+<text x="70" y="2167" class="lbl">联合序列</text><text x="70" y="2189" class="tiny">文本 token + 目标图像 token</text><text x="70" y="2210" class="tiny">[B, L+HW, 4096]</text>
+<rect x="455" y="2140" width="340" height="95" rx="12" fill="#0f172a" stroke="#020617" stroke-width="2" class="stagebox"/>
+<text x="470" y="2167" class="white">第 1 .. 第 32 个 block</text><text x="470" y="2189" class="tiny" fill="#cbd5e1">同一结构；共享调制</text><text x="470" y="2210" class="tiny" fill="#cbd5e1">一次自注意力 + 一次 SwiGLU</text>
+<rect x="865" y="2140" width="300" height="95" rx="12" fill="#f5f3ff" stroke="#7c3aed" stroke-width="2" class="stagebox"/>
+<text x="880" y="2167" class="lbl">norm_out</text><text x="880" y="2189" class="tiny">AdaLayerNormContinuous</text><text x="880" y="2210" class="tiny">共享最终调制</text>
+<rect x="1235" y="2140" width="300" height="95" rx="12" fill="#fff7ed" stroke="#ea580c" stroke-width="2" class="stagebox"/>
+<text x="1250" y="2167" class="lbl">proj_out</text><text x="1250" y="2189" class="tiny">Linear 4096 -> 64</text><text x="1250" y="2210" class="tiny">目标 token 速度</text>
+<rect x="1605" y="2140" width="470" height="95" rx="12" fill="#eff6ff" stroke="#2563eb" stroke-width="2" class="stagebox"/>
+<text x="1620" y="2167" class="lbl">流匹配速度</text><text x="1620" y="2189" class="tiny">[B, HW, 64]</text><text x="1620" y="2210" class="tiny">丢弃文本前缀；只保留目标图像</text>
+<path d="M385,2187 L453,2187" class="line"/><path d="M795,2187 L863,2187" class="line"/><path d="M1165,2187 L1233,2187" class="line"/><path d="M1535,2187 L1603,2187" class="line"/>
+<text x="55" y="2300" class="tiny">Qwen-Image 2.1：文本由 txt_in 投影一次，与图像 token 拼接；之后每个 block 的自注意力都能看到联合序列。没有逐 block 的交叉注意力 attn2。</text>
+<text x="55" y="2324" class="tiny">配置：32 个 block | 内部维度 4096 | 32 头 × 128 | 每头 128 维 | MLP 隐层 12288 | 上下文 4096 | RoPE 16+56+56 | patch 1 | 输入/输出 64 通道。</text>
+<text x="55" y="2348" class="tiny">源码：diffusers/models/transformers/transformer_qwenimage21.py：QwenImage21TransformerBlock（584-649）、QwenImage21Attention（551-580）、QwenImage21SwiGLUFeedForward（203-212）。</text>
+<text x="55" y="2380" class="tiny">红色 = 调制/门控路径；蓝色 = 残差流；黑色 = token 数据流。该 block 中没有交叉注意力。</text>
+</svg>
