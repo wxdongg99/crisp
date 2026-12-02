@@ -1,0 +1,180 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="2250" height="1500" viewBox="0 0 2250 1500">
+<defs>
+  <linearGradient id="hdr" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#0f172a"/><stop offset="0.55" stop-color="#1e3a8a"/><stop offset="1" stop-color="#0e7490"/></linearGradient>
+  <filter id="sh" x="-20%" y="-20%" width="140%" height="140%"><feDropShadow dx="0" dy="4" stdDeviation="5" flood-color="#0f172a" flood-opacity="0.12"/></filter>
+  <marker id="ar" markerWidth="12" markerHeight="12" refX="9" refY="4" orient="auto"><path d="M0,0 L0,8 L11,4 z" fill="#334155"/></marker>
+  <marker id="arr" markerWidth="12" markerHeight="12" refX="9" refY="4" orient="auto"><path d="M0,0 L0,8 L11,4 z" fill="#dc2626"/></marker>
+  <marker id="arb" markerWidth="12" markerHeight="12" refX="9" refY="4" orient="auto"><path d="M0,0 L0,8 L11,4 z" fill="#2563eb"/></marker>
+  <style>
+    .title{font-family:"Noto Sans CJK SC","Microsoft YaHei",system-ui,sans-serif;font-size:34px;font-weight:800;fill:#fff}
+    .sub{font-family:"Noto Sans CJK SC","Microsoft YaHei",system-ui,sans-serif;font-size:15px;fill:#dbeafe}
+    .panel{fill:#f8fafc;stroke:#cbd5e1;stroke-width:1.5;rx:18}
+    .stage{font-family:"Noto Sans CJK SC","Microsoft YaHei",system-ui,sans-serif;font-size:20px;font-weight:800;fill:#0f172a}
+    .lbl{font-family:"Noto Sans CJK SC","Microsoft YaHei",system-ui,sans-serif;font-size:16px;font-weight:700;fill:#0f172a}
+    .sm{font-family:"Noto Sans CJK SC","Microsoft YaHei",system-ui,sans-serif;font-size:13px;fill:#334155}
+    .tiny{font-family:"Noto Sans CJK SC","Microsoft YaHei",system-ui,sans-serif;font-size:11px;fill:#475569}
+    .code{font-family:"Noto Sans Mono CJK SC","DejaVu Sans Mono",monospace;font-size:12px;fill:#0f172a}
+    .white{font-family:"Noto Sans CJK SC","Microsoft YaHei",system-ui,sans-serif;font-size:16px;font-weight:750;fill:#fff}
+    .box{filter:url(#sh)}
+    .line{stroke:#334155;stroke-width:2.6;fill:none;marker-end:url(#ar)}
+    .redline{stroke:#dc2626;stroke-width:3.2;fill:none;marker-end:url(#arr)}
+    .blueline{stroke:#2563eb;stroke-width:2.8;fill:none;marker-end:url(#arb)}
+  </style>
+</defs>
+<rect width="2250" height="1500" fill="#fff"/>
+<rect x="24" y="20" width="2202" height="98" rx="16" fill="url(#hdr)"/>
+<text x="52" y="58" class="title">Qwen-Image 2.1 LoRA 微调：结构、注入位置与训练代码</text>
+<text x="52" y="86" class="sub">冻结 Qwen3-VL / VAE / DiT 基座；只在 32 个 DiT block 的 attention 线性层旁插入低秩 A/B 矩阵；只训练 LoRA 参数。</text>
+
+<!-- PANEL A -->
+<rect x="30" y="140" width="975" height="500" class="panel"/>
+<text x="52" y="174" class="stage">1) LoRA 在单个线性层里做了什么</text>
+<text x="52" y="198" class="sm">官方 target：to_q、to_k、to_v、to_out.0；W0 冻结，只训练 A 和 B</text>
+<!-- x -->
+<rect x="55" y="235" width="145" height="62" rx="10" fill="#eff6ff" stroke="#2563eb" stroke-width="2" class="box"/>
+<text x="68" y="261" class="lbl">输入 x</text><text x="68" y="282" class="code">[B,S,4096]</text>
+<!-- base -->
+<rect x="265" y="210" width="240" height="112" rx="12" fill="#e2e8f0" stroke="#475569" stroke-width="2" class="box"/>
+<text x="280" y="239" class="lbl">冻结基座 W0</text>
+<text x="280" y="264" class="code">Linear 4096 -> 4096</text>
+<text x="280" y="287" class="code">requires_grad = False</text>
+<text x="280" y="308" class="tiny">不更新，不产生梯度</text>
+<!-- adapter A/B -->
+<rect x="265" y="360" width="240" height="56" rx="10" fill="#fef2f2" stroke="#dc2626" stroke-width="2" class="box"/>
+<text x="278" y="384" class="lbl">A: 4096 -> r</text><text x="278" y="404" class="code">[r, 4096]</text>
+<rect x="265" y="432" width="240" height="56" rx="10" fill="#fef2f2" stroke="#dc2626" stroke-width="2" class="box"/>
+<text x="278" y="456" class="lbl">B: r -> 4096</text><text x="278" y="476" class="code">[4096, r]</text>
+<text x="280" y="505" class="tiny">r = rank；官方默认 16，本次 smoke 用 4</text>
+<!-- sum -->
+<circle cx="690" cy="266" r="30" fill="#0f172a" stroke="#020617" stroke-width="2"/>
+<text x="680" y="274" class="white" font-size="26">+</text>
+<rect x="800" y="235" width="165" height="62" rx="10" fill="#ecfdf5" stroke="#059669" stroke-width="2" class="box"/>
+<text x="813" y="261" class="lbl">输出 y</text><text x="813" y="282" class="code">[B,S,4096]</text>
+<path d="M200,266 L263,266" class="line"/><path d="M505,266 L660,266" class="line"/><path d="M720,266 L798,266" class="line"/>
+<path d="M200,266 L225,266 L225,388 L263,388" class="redline"/><path d="M505,388 L540,388 L540,460 L505,460" class="redline"/>
+<path d="M505,460 L580,460 L580,296 L660,296" class="redline"/>
+<text x="545" y="378" class="tiny" fill="#dc2626">低秩分支</text>
+<!-- formula -->
+<rect x="55" y="535" width="900" height="82" rx="12" fill="#fef2f2" stroke="#dc2626" stroke-width="2"/>
+<text x="72" y="565" class="lbl">前向公式</text>
+<text x="72" y="592" class="code">y = W0 x + (alpha / r) * B(A x)</text>
+<text x="520" y="592" class="tiny">PEft 等价于把 W0 替换成 W0 + scale * B A</text>
+<text x="72" y="611" class="tiny">初始化：A 高斯，B 为零；训练开始时 LoRA 分支输出为 0，不破坏基座。</text>
+<!-- PANEL B -->
+<rect x="1035" y="140" width="1190" height="500" class="panel"/>
+<text x="1057" y="174" class="stage">2) LoRA 插入 QwenImage21 的哪些位置</text>
+<text x="1057" y="198" class="sm">每个 block 4 个 adapter，32 个 block；总计 128 个 adapter</text>
+<!-- one block -->
+<rect x="1060" y="225" width="1140" height="285" rx="16" fill="#0f172a" stroke="#020617" stroke-width="2" class="box"/>
+<text x="1080" y="255" class="white" font-size="17">QwenImage21TransformerBlock ×32</text>
+<text x="1080" y="278" class="tiny" style="fill:#cbd5e1">joint text + image sequence；单流 self-attention；这里只画 attention 的四个线性层</text>
+<!-- four layers -->
+<rect x="1085" y="315" width="220" height="70" rx="10" fill="#1e293b" stroke="#38bdf8" stroke-width="2"/>
+<text x="1098" y="341" class="white" font-size="14">to_q</text><text x="1098" y="362" class="tiny" style="fill:#cbd5e1">Linear 4096→4096</text>
+<rect x="1335" y="315" width="220" height="70" rx="10" fill="#1e293b" stroke="#38bdf8" stroke-width="2"/>
+<text x="1348" y="341" class="white" font-size="14">to_k</text><text x="1348" y="362" class="tiny" style="fill:#cbd5e1">Linear 4096→4096</text>
+<rect x="1585" y="315" width="220" height="70" rx="10" fill="#1e293b" stroke="#38bdf8" stroke-width="2"/>
+<text x="1598" y="341" class="white" font-size="14">to_v</text><text x="1598" y="362" class="tiny" style="fill:#cbd5e1">Linear 4096→4096</text>
+<rect x="1835" y="315" width="240" height="70" rx="10" fill="#1e293b" stroke="#38bdf8" stroke-width="2"/>
+<text x="1848" y="341" class="white" font-size="14">to_out.0</text><text x="1848" y="362" class="tiny" style="fill:#cbd5e1">Linear 4096→4096</text>
+<!-- adapters -->
+<rect x="1110" y="415" width="170" height="58" rx="9" fill="#fef2f2" stroke="#dc2626" stroke-width="2"/>
+<text x="1122" y="438" class="lbl" font-size="13">LoRA A/B</text><text x="1122" y="458" class="tiny">rank r</text>
+<rect x="1360" y="415" width="170" height="58" rx="9" fill="#fef2f2" stroke="#dc2626" stroke-width="2"/>
+<text x="1372" y="438" class="lbl" font-size="13">LoRA A/B</text><text x="1372" y="458" class="tiny">rank r</text>
+<rect x="1610" y="415" width="170" height="58" rx="9" fill="#fef2f2" stroke="#dc2626" stroke-width="2"/>
+<text x="1622" y="438" class="lbl" font-size="13">LoRA A/B</text><text x="1622" y="458" class="tiny">rank r</text>
+<rect x="1865" y="415" width="170" height="58" rx="9" fill="#fef2f2" stroke="#dc2626" stroke-width="2"/>
+<text x="1877" y="438" class="lbl" font-size="13">LoRA A/B</text><text x="1877" y="458" class="tiny">rank r</text>
+<path d="M1195,385 L1195,413" class="redline"/><path d="M1445,385 L1445,413" class="redline"/><path d="M1695,385 L1695,413" class="redline"/><path d="M1955,385 L1955,413" class="redline"/>
+<text x="1080" y="505" class="tiny" style="fill:#cbd5e1">to_out 是 ModuleList[Linear, Dropout]，所以 target 是 “to_out.0”。</text>
+<!-- frozen labels -->
+<rect x="1060" y="530" width="350" height="62" rx="10" fill="#e2e8f0" stroke="#64748b" stroke-width="2"/>
+<text x="1074" y="554" class="lbl">Qwen3-VL 文本编码器</text><text x="1074" y="575" class="tiny">冻结，不挂 LoRA；只生成 prompt embeds</text>
+<rect x="1430" y="530" width="330" height="62" rx="10" fill="#e2e8f0" stroke="#64748b" stroke-width="2"/>
+<text x="1444" y="554" class="lbl">VAE</text><text x="1444" y="575" class="tiny">冻结；只负责 image ↔ latent</text>
+<rect x="1780" y="530" width="420" height="62" rx="10" fill="#fef2f2" stroke="#dc2626" stroke-width="2"/>
+<text x="1794" y="554" class="lbl">只训练 DiT 内的 LoRA A/B</text><text x="1794" y="575" class="tiny">基座 transformer 权重冻结</text>
+
+<!-- PANEL C -->
+<rect x="30" y="670" width="1130" height="670" class="panel"/>
+<text x="52" y="704" class="stage">3) 官方训练数据流</text>
+<rect x="55" y="735" width="210" height="80" rx="10" fill="#fff7ed" stroke="#ea580c" stroke-width="2" class="box"/>
+<text x="68" y="761" class="lbl">训练图片</text><text x="68" y="783" class="tiny">pattern16 前 1/3 张</text><text x="68" y="801" class="tiny">分辨率 512/1024</text>
+<rect x="55" y="855" width="210" height="80" rx="10" fill="#fff7ed" stroke="#ea580c" stroke-width="2" class="box"/>
+<text x="68" y="881" class="lbl">VAE encode</text><text x="68" y="903" class="tiny">latent [B,64,h,w]</text><text x="68" y="921" class="tiny">mean/std 归一化</text>
+<rect x="55" y="975" width="210" height="80" rx="10" fill="#eff6ff" stroke="#2563eb" stroke-width="2" class="box"/>
+<text x="68" y="1001" class="lbl">随机 sigma + noise</text><text x="68" y="1023" class="tiny">z_t=(1-sigma)z+sigma*noise</text><text x="68" y="1041" class="tiny">target=noise-z</text>
+<rect x="330" y="735" width="220" height="80" rx="10" fill="#ecfdf5" stroke="#059669" stroke-width="2" class="box"/>
+<text x="343" y="761" class="lbl">instance prompt</text><text x="343" y="783" class="tiny">a photo of a fabric</text><text x="343" y="801" class="tiny">anomaly pattern16</text>
+<rect x="330" y="855" width="220" height="80" rx="10" fill="#ecfdf5" stroke="#059669" stroke-width="2" class="box"/>
+<text x="343" y="881" class="lbl">Qwen3-VL</text><text x="343" y="903" class="tiny">冻结的文本编码器</text><text x="343" y="921" class="tiny">prompt embeds + mask</text>
+<rect x="620" y="800" width="245" height="270" rx="14" fill="#0f172a" stroke="#020617" stroke-width="2" class="box"/>
+<text x="638" y="832" class="white" font-size="16">QwenImage21 DiT</text>
+<text x="638" y="855" class="tiny" style="fill:#cbd5e1">32 blocks</text>
+<rect x="640" y="875" width="205" height="55" rx="8" fill="#fef2f2" stroke="#dc2626" stroke-width="2"/>
+<text x="652" y="898" class="lbl" font-size="13">注入 LoRA</text><text x="652" y="917" class="sm">attention 4 个线性层</text>
+<text x="638" y="958" class="tiny" style="fill:#cbd5e1">输入：z_t + prompt embeds</text>
+<text x="638" y="980" class="tiny" style="fill:#cbd5e1">预测：velocity [B,HW,64]</text>
+<text x="638" y="1002" class="tiny" style="fill:#cbd5e1">基座冻结，只更新 LoRA</text>
+<rect x="930" y="800" width="210" height="270" rx="14" fill="#fef2f2" stroke="#dc2626" stroke-width="2" class="box"/>
+<text x="947" y="832" class="lbl">loss</text>
+<text x="947" y="858" class="tiny">target = noise - z</text>
+<text x="947" y="880" class="tiny">pred = DiT(z_t)</text>
+<text x="947" y="902" class="code" font-size="11">MSE(pred, target)</text>
+<text x="947" y="932" class="tiny">weighting 按 sigma</text>
+<text x="947" y="954" class="tiny">没有 mask loss</text>
+<text x="947" y="976" class="tiny">全 latent 监督</text>
+<text x="947" y="1000" class="tiny">backward 只到 LoRA</text>
+<text x="947" y="1022" class="tiny">基座无梯度</text>
+<path d="M160,815 L160,853" class="line"/>
+<path d="M160,935 L160,973" class="line"/>
+<path d="M440,815 L440,853" class="line"/>
+<path d="M550,895 L600,895 L600,875 L618,875" class="line"/>
+<path d="M265,1015 L300,1015 L300,1000 L600,1000 L600,935" class="line"/>
+<path d="M815,935 L928,935" class="line"/>
+<path d="M1000,1070 L1000,1090 L700,1090 L700,1078" style="stroke:#dc2626;stroke-width:2.5;fill:none;stroke-dasharray:8 6" marker-end="url(#arr)"/>
+<text x="720" y="1122" class="tiny" style="fill:#dc2626">反向传播只更新 LoRA A/B</text>
+<rect x="55" y="1140" width="1070" height="170" rx="14" fill="#f1f5f9" stroke="#94a3b8" stroke-width="1.5"/>
+<text x="72" y="1168" class="lbl">训练 loop 的实际顺序</text>
+<text x="72" y="1193" class="code" font-size="13">pixel_values -> vae.encode -> z -> sample sigma -> noisy z_t</text>
+<text x="72" y="1216" class="code" font-size="13">prompt -> Qwen3-VL -> prompt_embeds / prompt_embeds_mask</text>
+<text x="72" y="1239" class="code" font-size="13">transformer(z_t, prompt_embeds, sigma) -> velocity_pred</text>
+<text x="72" y="1262" class="code" font-size="13">loss = weighted MSE(velocity_pred, noise - z)</text>
+<text x="72" y="1285" class="code" font-size="13">loss.backward() -> optimizer.step() -> 只更新 LoRA A/B</text>
+
+<!-- PANEL D -->
+<rect x="1190" y="670" width="1035" height="670" class="panel"/>
+<text x="1212" y="704" class="stage">4) 官方脚本关键代码</text>
+<text x="1212" y="731" class="sm">examples/dreambooth/train_dreambooth_lora_qwenimage21.py</text>
+<rect x="1212" y="750" width="990" height="140" rx="10" fill="#0f172a" stroke="#020617" stroke-width="1.5"/>
+<text x="1228" y="776" class="white" font-size="13">选择 target modules</text>
+<text x="1228" y="800" class="code" style="fill:#e2e8f0">target_modules = ["to_k", "to_q", "to_v", "to_out.0"]</text>
+<text x="1228" y="824" class="code" style="fill:#e2e8f0">transformer_lora_config = LoraConfig(</text>
+<text x="1228" y="846" class="code" style="fill:#e2e8f0">    r=args.rank, lora_alpha=args.lora_alpha,</text>
+<text x="1228" y="868" class="code" style="fill:#e2e8f0">    lora_dropout=args.lora_dropout, init_lora_weights="gaussian",</text>
+<text x="1228" y="890" class="code" style="fill:#e2e8f0">    target_modules=target_modules)</text>
+<text x="1228" y="912" class="tiny" style="fill:#cbd5e1">transformer.add_adapter(transformer_lora_config)</text>
+<rect x="1212" y="910" width="990" height="120" rx="10" fill="#fef2f2" stroke="#dc2626" stroke-width="1.5"/>
+<text x="1228" y="938" class="lbl">只把 requires_grad 的参数交给 optimizer</text>
+<text x="1228" y="963" class="code">params = [p for p in transformer.parameters() if p.requires_grad]</text>
+<text x="1228" y="986" class="code">optimizer = AdamW([{"params": params, "lr": args.learning_rate}])</text>
+<text x="1228" y="1009" class="tiny">text_encoder.requires_grad_(False); vae.requires_grad_(False); transformer.requires_grad_(False)</text>
+<rect x="1212" y="1050" width="990" height="135" rx="10" fill="#f8fafc" stroke="#64748b" stroke-width="1.5"/>
+<text x="1228" y="1078" class="lbl">保存 LoRA</text>
+<text x="1228" y="1103" class="code">state = get_peft_model_state_dict(transformer)</text>
+<text x="1228" y="1126" class="code">QwenImage21Pipeline.save_lora_weights(</text>
+<text x="1228" y="1149" class="code">    output_dir, transformer_lora_layers=state)</text>
+<text x="1228" y="1172" class="tiny">输出 pytorch_lora_weights.safetensors，只包含 LoRA A/B</text>
+<rect x="1212" y="1205" width="990" height="100" rx="10" fill="#ecfdf5" stroke="#059669" stroke-width="1.5"/>
+<text x="1228" y="1233" class="lbl">本次 smoke 的实际参数形状</text>
+<text x="1228" y="1258" class="code">rank=4, alpha=4, 32 blocks × 4 targets</text>
+<text x="1228" y="1281" class="code">A [4,4096], B [4096,4]；每个 target 32768 参数</text>
+<text x="1228" y="1303" class="tiny">总计 256 个 LoRA tensor，4,194,304 个参数（bf16 文件约 8.4MB）</text>
+
+<!-- footer -->
+<text x="55" y="1415" class="sm">关键区别：LoRA 不改 prompt token embedding，也不挂 text encoder；它改的是 DiT 里 attention 的线性投影。</text>
+<text x="55" y="1438" class="tiny">QwenImage21 是 single-stream joint attention：to_q/to_k/to_v/to_out.0 都作用在文本+图像联合序列上，所以 LoRA 会改变所有 token 的注意力投影。</text>
+<text x="55" y="1460" class="tiny">官方脚本默认 rank=16, alpha=16；smoke 用 rank=4, alpha=4；正式四类建议从 rank=16 起。</text>
+<text x="55" y="1483" class="tiny">源码：vendor/diffusers-main/examples/dreambooth/train_dreambooth_lora_qwenimage21.py: 1323-1336, 1428-1432, 1967-1973.</text>
+</svg>
