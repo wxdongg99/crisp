@@ -1,0 +1,261 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1900" height="1550" viewBox="0 0 1900 1550">
+<defs>
+  <marker id="a" markerWidth="10" markerHeight="10" refX="8" refY="3" orient="auto"><path d="M0,0 L0,6 L9,3 z" fill="#334155"/></marker>
+  <marker id="r" markerWidth="10" markerHeight="10" refX="8" refY="3" orient="auto"><path d="M0,0 L0,6 L9,3 z" fill="#dc2626"/></marker>
+  <marker id="b" markerWidth="10" markerHeight="10" refX="8" refY="3" orient="auto"><path d="M0,0 L0,6 L9,3 z" fill="#2563eb"/></marker>
+  <style>
+    .title{font-family:system-ui,sans-serif;font-size:29px;font-weight:700;fill:#0f172a}
+    .sub{font-family:system-ui,sans-serif;font-size:14px;fill:#475569}
+    .panel{font-family:system-ui,sans-serif;font-size:19px;font-weight:700;fill:#0f172a}
+    .box{fill:#fff;stroke:#475569;stroke-width:2;rx:10}
+    .blue{fill:#eff6ff;stroke:#2563eb;stroke-width:2;rx:10}
+    .green{fill:#ecfdf5;stroke:#059669;stroke-width:2;rx:10}
+    .orange{fill:#fff7ed;stroke:#ea580c;stroke-width:2;rx:10}
+    .red{fill:#fef2f2;stroke:#dc2626;stroke-width:2;rx:10}
+    .purple{fill:#f5f3ff;stroke:#7c3aed;stroke-width:2;rx:10}
+    .gray{fill:#f8fafc;stroke:#64748b;stroke-width:2;rx:10}
+    .dark{fill:#1e293b;stroke:#0f172a;stroke-width:2;rx:10}
+    .lbl{font-family:system-ui,sans-serif;font-size:15px;fill:#0f172a}
+    .sm{font-family:system-ui,sans-serif;font-size:13px;fill:#334155}
+    .tiny{font-family:system-ui,sans-serif;font-size:11px;fill:#475569}
+    .white{font-family:system-ui,sans-serif;font-size:14px;fill:#fff}
+    .wt{font-family:system-ui,sans-serif;font-size:11px;fill:#e2e8f0}
+    .mono{font-family:ui-monospace,monospace;font-size:11px;fill:#0f172a}
+    .line{stroke:#334155;stroke-width:2;fill:none;marker-end:url(#a)}
+    .redline{stroke:#dc2626;stroke-width:3;fill:none;marker-end:url(#r)}
+    .blueline{stroke:#2563eb;stroke-width:2.2;fill:none;marker-end:url(#b)}
+    .noarrow{stroke:#334155;stroke-width:1.6;fill:none}
+    .section{fill:#f1f5f9;stroke:#cbd5e1;stroke-width:1.3;rx:14}
+  </style>
+</defs>
+<rect width="1900" height="1550" fill="#fff"/>
+<text x="28" y="40" class="title">Qwen-Image 2.1: detailed architecture, modules and text-conditioning injection</text>
+<text x="28" y="63" class="sub">One Qwen3-VL text encoder; 4-channel/16x VAE with 64 latent channels; 32-block single-stream QwenImage21 DiT. Red = trainable 4x4096 TI vectors and their injection path.</text>
+
+<!-- PANEL 1 TEXT ENCODER -->
+<rect x="22" y="80" width="900" height="500" class="section"/>
+<text x="40" y="108" class="panel">1) Text branch: Qwen3-VL + TI vector injection</text>
+<rect x="40" y="126" width="145" height="68" class="blue"/>
+<text x="50" y="150" class="lbl">Prompt</text>
+<text x="50" y="168" class="tiny">imagenet template</text>
+<text x="50" y="183" class="tiny">"a photo of a {}"</text>
+<rect x="210" y="126" width="135" height="68" class="box"/>
+<text x="220" y="150" class="lbl">Tokenizer</text>
+<text x="220" y="168" class="tiny">Qwen tokenizer</text>
+<text x="220" y="183" class="tiny">left padding</text>
+<rect x="370" y="126" width="190" height="68" class="red"/>
+<text x="382" y="148" class="lbl">Placeholder token</text>
+<text x="382" y="166" class="tiny">1 token -&gt; 4 vectors</text>
+<text x="382" y="181" class="tiny">vec [4, 4096] trainable</text>
+<rect x="585" y="126" width="160" height="68" class="red"/>
+<text x="597" y="148" class="lbl">Mask expansion</text>
+<text x="597" y="166" class="tiny">1 -&gt; 4 positions</text>
+<text x="597" y="181" class="tiny">attention_mask</text>
+<path d="M185,160 L208,160" class="line"/>
+<path d="M345,160 L368,160" class="line"/>
+<path d="M560,160 L583,160" class="redline"/>
+<path d="M665,194 L665,224" class="redline"/>
+<rect x="40" y="226" width="820" height="92" class="green"/>
+<text x="54" y="248" class="lbl">Qwen3-VL text encoder: Qwen3VLForConditionalGeneration, language-model path</text>
+<text x="54" y="268" class="tiny">36 decoder layers | hidden 4096 | 32 Q heads x 128 | 8 KV heads (GQA) | SwiGLU MLP 12288 | RMSNorm</text>
+<text x="54" y="286" class="tiny">vision tower exists for image editing but is NOT used for text-to-image; no second CLIP, no pooled text vector</text>
+<text x="54" y="304" class="tiny">the 4 TI vectors enter through the token embedding of exactly one placeholder position</text>
+<rect x="40" y="334" width="250" height="76" class="gray"/>
+<text x="52" y="358" class="lbl">Last hidden states</text>
+<text x="52" y="378" class="tiny">[B, L+3, 4096]</text>
+<text x="52" y="394" class="tiny">final text RMSNorm neutralised</text>
+<rect x="320" y="334" width="220" height="76" class="gray"/>
+<text x="332" y="358" class="lbl">Drop system prefix</text>
+<text x="332" y="378" class="tiny">_drop_idx = 14</text>
+<text x="332" y="394" class="tiny">text tokens [B, L, 4096]</text>
+<rect x="570" y="334" width="290" height="76" class="purple"/>
+<text x="582" y="358" class="lbl">txt_in text projection</text>
+<text x="582" y="378" class="tiny">zero-center RMSNorm -&gt; Linear 4096-&gt;4096</text>
+<text x="582" y="394" class="tiny">-&gt; GELU(tanh) -&gt; Linear 4096-&gt;4096</text>
+<path d="M290,372 L318,372" class="line"/>
+<path d="M540,372 L568,372" class="line"/>
+<path d="M715,410 L715,445" class="redline"/>
+<text x="722" y="432" class="tiny" fill="#dc2626">TI-conditioned text features</text>
+
+<!-- text block detail -->
+<rect x="40" y="446" width="820" height="112" class="box"/>
+<text x="52" y="466" class="lbl">Inside each of the 36 Qwen3-VL language layers (repeated)</text>
+<rect x="52" y="478" width="90" height="42" class="blue"/><text x="60" y="504" class="sm">RMSNorm</text>
+<rect x="158" y="478" width="145" height="42" class="box"/><text x="166" y="504" class="sm">QKV / GQA</text>
+<rect x="319" y="478" width="110" height="42" class="box"/><text x="327" y="504" class="sm">RoPE</text>
+<rect x="445" y="478" width="125" height="42" class="box"/><text x="453" y="499" class="sm">attention</text><text x="453" y="513" class="tiny">32q / 8kv</text>
+<rect x="586" y="478" width="95" height="42" class="box"/><text x="594" y="504" class="sm">+ residual</text>
+<rect x="697" y="478" width="145" height="42" class="box"/><text x="705" y="499" class="sm">RMSNorm + SwiGLU</text><text x="705" y="513" class="tiny">+ residual</text>
+<path d="M142,499 L156,499" class="line"/><path d="M303,499 L317,499" class="line"/><path d="M429,499 L443,499" class="line"/><path d="M570,499 L584,499" class="line"/><path d="M681,499 L695,499" class="line"/>
+
+<!-- PANEL 2 VAE -->
+<rect x="950" y="80" width="928" height="500" class="section"/>
+<text x="968" y="108" class="panel">2) VAE: 4-channel input, 16x downsample, 64-channel latent</text>
+<rect x="968" y="126" width="150" height="68" class="blue"/>
+<text x="980" y="150" class="lbl">Image</text>
+<text x="980" y="168" class="tiny">RGB + alpha</text>
+<text x="980" y="183" class="tiny">4 channels</text>
+<rect x="1145" y="126" width="220" height="68" class="orange"/>
+<text x="1157" y="150" class="lbl">Qwen VAE encoder</text>
+<text x="1157" y="168" class="tiny">AutoencoderKLQwenImage21</text>
+<text x="1157" y="183" class="tiny">3D conv, temporal=1</text>
+<rect x="1392" y="126" width="205" height="68" class="orange"/>
+<text x="1404" y="150" class="lbl">Latent z</text>
+<text x="1404" y="168" class="tiny">[B, 64, H/16, W/16]</text>
+<text x="1404" y="183" class="tiny">latents_mean/std</text>
+<rect x="1624" y="126" width="140" height="68" class="purple"/>
+<text x="1636" y="150" class="lbl">img_in</text>
+<text x="1636" y="168" class="tiny">Linear 64-&gt;4096</text>
+<path d="M1118,160 L1143,160" class="line"/><path d="M1365,160 L1390,160" class="line"/><path d="M1597,160 L1622,160" class="line"/>
+<rect x="968" y="226" width="795" height="90" class="gray"/>
+<text x="982" y="250" class="lbl">Encoder / decoder structure</text>
+<text x="982" y="270" class="tiny">encoder: conv_in -&gt; 4 stages [ResBlock + downsample] -&gt; mid attention/ResBlock -&gt; conv_out -&gt; 64ch latent</text>
+<text x="982" y="287" class="tiny">decoder: conv_in -&gt; mid block -&gt; 4 stages [upsample + ResBlock] -&gt; conv_out -&gt; RGB+alpha</text>
+<text x="982" y="305" class="tiny">VAE decode is tiled for 2K to avoid OOM; tiling can leave mild seams (known issue)</text>
+<rect x="968" y="336" width="795" height="100" class="blue"/>
+<text x="982" y="360" class="lbl">Token geometry</text>
+<text x="982" y="382" class="tiny">2048x2048 -&gt; latent 128x128 -&gt; 16,384 target image tokens</text>
+<text x="982" y="401" class="tiny">1024x1024 -&gt; latent 64x64 -&gt; 4,096 target image tokens</text>
+<text x="982" y="420" class="tiny">img_mask: one VLM image slot = 2x2 latent tokens; slots = target_tokens / 4</text>
+<rect x="968" y="456" width="795" height="78" class="purple"/>
+<text x="982" y="480" class="lbl">img_in output</text>
+<text x="982" y="500" class="tiny">target image tokens [B, H/16*W/16, 4096] enter the joint sequence</text>
+<path d="M1770,160 L1770,540" class="blueline"/>
+
+<!-- PANEL 3 JOINT -->
+<rect x="22" y="600" width="1856" height="260" class="section"/>
+<text x="40" y="628" class="panel">3) Joint sequence construction and block-causal attention</text>
+<rect x="40" y="650" width="350" height="78" class="blue"/>
+<text x="52" y="674" class="lbl">Text tokens (L)</text>
+<text x="52" y="694" class="tiny">from Qwen3-VL + txt_in</text>
+<text x="52" y="711" class="tiny">[B, L, 4096]</text>
+<rect x="420" y="650" width="350" height="78" class="orange"/>
+<text x="432" y="674" class="lbl">Target image tokens</text>
+<text x="432" y="694" class="tiny">from VAE latent + img_in</text>
+<text x="432" y="711" class="tiny">[B, HW, 4096]</text>
+<rect x="800" y="650" width="300" height="78" class="purple"/>
+<text x="812" y="674" class="lbl">Concat / interleave</text>
+<text x="812" y="694" class="tiny">joint_hidden_states</text>
+<text x="812" y="711" class="tiny">[B, L+HW, 4096]</text>
+<rect x="1130" y="650" width="340" height="78" class="gray"/>
+<text x="1142" y="674" class="lbl">img_mask / img_shapes</text>
+<text x="1142" y="694" class="tiny">VLM image slots expanded x4</text>
+<text x="1142" y="711" class="tiny">T2I: [[(1, H/16, W/16)]]</text>
+<path d="M390,689 L418,689" class="line"/><path d="M770,689 L798,689" class="line"/><path d="M1100,689 L1128,689" class="line"/>
+<rect x="40" y="750" width="850" height="88" class="dark"/>
+<text x="55" y="774" class="white">Block-causal self-attention: q_idx &gt;= kv_idx OR same image block</text>
+<text x="55" y="796" class="wt">text tokens: causal; every image block: bidirectional; target image: sees all text + own block</text>
+<text x="55" y="816" class="wt">right-padded prompt positions excluded as keys via encoder_hidden_states_mask</text>
+<rect x="920" y="750" width="550" height="88" class="red"/>
+<text x="935" y="774" class="lbl">TI conditioning injection (red path)</text>
+<text x="935" y="796" class="tiny">4 vectors -&gt; text embedding -&gt; Qwen3-VL -&gt; txt_in -&gt; text positions of joint sequence</text>
+<text x="935" y="816" class="tiny">token vectors are the only trainable parameters in the whole model</text>
+<rect x="1500" y="750" width="338" height="88" class="gray"/>
+<text x="1515" y="774" class="lbl">KV cache option</text>
+<text x="1515" y="796" class="tiny">prefix text/condition tokens have t=0</text>
+<text x="1515" y="816" class="tiny">cacheable across denoising steps</text>
+
+<!-- PANEL 4 DIT BLOCK -->
+<rect x="22" y="880" width="1856" height="500" class="section"/>
+<text x="40" y="908" class="panel">4) Inside each QwenImage21 single-stream DiT block (x32)</text>
+<!-- main flow -->
+<rect x="45" y="940" width="160" height="62" class="blue"/>
+<text x="57" y="964" class="lbl">h in</text>
+<text x="57" y="984" class="tiny">[B, L+HW, 4096]</text>
+<rect x="235" y="940" width="140" height="62" class="box"/>
+<text x="247" y="966" class="lbl">img_norm1</text>
+<text x="247" y="985" class="tiny">LayerNorm, no affine</text>
+<rect x="405" y="940" width="210" height="62" class="purple"/>
+<text x="417" y="966" class="lbl">scale by mod1</text>
+<text x="417" y="985" class="tiny">x * (1 + scale1)</text>
+<rect x="645" y="940" width="245" height="62" class="green"/>
+<text x="657" y="962" class="lbl">QKV projections</text>
+<text x="657" y="982" class="tiny">to_q / to_k / to_v: 4096-&gt;4096 each</text>
+<rect x="920" y="940" width="235" height="62" class="green"/>
+<text x="932" y="962" class="lbl">RMSNorm q/k</text>
+<text x="932" y="982" class="tiny">per head dim 128</text>
+<rect x="1185" y="940" width="245" height="62" class="orange"/>
+<text x="1197" y="962" class="lbl">3-axis RoPE</text>
+<text x="1197" y="982" class="tiny">frame 16 / height 56 / width 56</text>
+<rect x="1460" y="940" width="235" height="62" class="dark"/>
+<text x="1472" y="962" class="white">block-causal attention</text>
+<text x="1472" y="982" class="wt">32 heads x 128</text>
+<rect x="1725" y="940" width="128" height="62" class="green"/>
+<text x="1737" y="962" class="lbl">to_out</text>
+<text x="1737" y="982" class="tiny">4096-&gt;4096</text>
+<path d="M205,971 L233,971" class="line"/><path d="M375,971 L403,971" class="line"/><path d="M615,971 L643,971" class="line"/><path d="M890,971 L918,971" class="line"/><path d="M1155,971 L1183,971" class="line"/><path d="M1430,971 L1458,971" class="line"/><path d="M1695,971 L1723,971" class="line"/>
+<!-- residual + gate -->
+<rect x="645" y="1025" width="245" height="55" class="red"/>
+<text x="657" y="1048" class="lbl">gate1 * attention</text>
+<text x="657" y="1067" class="tiny">tanh(gate1) elementwise</text>
+<rect x="920" y="1025" width="200" height="55" class="blue"/>
+<text x="932" y="1048" class="lbl">residual add</text>
+<text x="932" y="1067" class="tiny">h = h + gate1 * attn</text>
+<path d="M1770,1002 L1770,1052 L1122,1052" class="line"/>
+<path d="M645,1052 L180,1052 L180,1002" class="line"/>
+<path d="M1120,1052 L1145,1052" class="line"/>
+<!-- MLP -->
+<rect x="235" y="1110" width="140" height="62" class="box"/>
+<text x="247" y="1136" class="lbl">img_norm2</text>
+<text x="247" y="1155" class="tiny">LayerNorm, no affine</text>
+<rect x="405" y="1110" width="210" height="62" class="purple"/>
+<text x="417" y="1136" class="lbl">scale by mod2</text>
+<text x="417" y="1155" class="tiny">x * (1 + scale2)</text>
+<rect x="645" y="1110" width="280" height="62" class="orange"/>
+<text x="657" y="1132" class="lbl">SwiGLU MLP</text>
+<text x="657" y="1152" class="tiny">gate = SiLU(Wg x), up = Wu x</text>
+<rect x="955" y="1110" width="210" height="62" class="orange"/>
+<text x="967" y="1132" class="lbl">down projection</text>
+<text x="967" y="1152" class="tiny">12288 -&gt; 4096</text>
+<rect x="1195" y="1110" width="245" height="62" class="red"/>
+<text x="1207" y="1132" class="lbl">gate2 * MLP</text>
+<text x="1207" y="1152" class="tiny">tanh(gate2) elementwise</text>
+<rect x="1470" y="1110" width="200" height="62" class="blue"/>
+<text x="1482" y="1132" class="lbl">residual add</text>
+<text x="1482" y="1152" class="tiny">h = h + gate2 * MLP</text>
+<path d="M375,1141 L403,1141" class="line"/><path d="M615,1141 L643,1141" class="line"/><path d="M925,1141 L953,1141" class="line"/><path d="M1165,1141 L1193,1141" class="line"/><path d="M1440,1141 L1468,1141" class="line"/>
+<path d="M180,1080 L180,1141" class="noarrow"/><path d="M180,1141 L233,1141" class="line"/>
+<path d="M1670,1172 L1670,1210 L180,1210" class="line"/>
+
+<!-- modulation side -->
+<rect x="45" y="1230" width="760" height="95" class="red"/>
+<text x="58" y="1254" class="lbl">Shared modulation (computed ONCE for all 32 blocks)</text>
+<text x="58" y="1276" class="tiny">timestep 256-d sinusoidal -&gt; TimestepEmbedding -&gt; 4096</text>
+<text x="58" y="1294" class="tiny">SiLU -&gt; Linear 4096 -&gt; 16384 = 4 x 4096: [mod1.scale, mod1.gate, mod2.scale, mod2.gate]</text>
+<text x="58" y="1312" class="tiny">causal_condition=True: text/condition-image tokens use t=0 row; target image tokens use sampled t</text>
+<rect x="835" y="1230" width="430" height="95" class="gray"/>
+<text x="848" y="1254" class="lbl">Target-token modulation selection</text>
+<text x="848" y="1276" class="tiny">_select_modulation_rows(..., target_token_mask)</text>
+<text x="848" y="1294" class="tiny">text/condition tokens read t=0 row</text>
+<text x="848" y="1312" class="tiny">target image tokens read sampled-timestep row</text>
+<rect x="1295" y="1230" width="540" height="95" class="purple"/>
+<text x="1308" y="1254" class="lbl">RoPE position details</text>
+<text x="1308" y="1276" class="tiny">text: shared frame/height/width position advancing</text>
+<text x="1308" y="1294" class="tiny">image block: frame frozen, H/W grid centered at 0</text>
+<text x="1308" y="1312" class="tiny">axis split: 16 + 56 + 56 = 128 = head_dim</text>
+
+<!-- PANEL 5 OUTPUT -->
+<rect x="22" y="1350" width="1856" height="170" class="section"/>
+<text x="40" y="1378" class="panel">5) DiT output and VAE decode</text>
+<rect x="45" y="1400" width="320" height="70" class="gray"/>
+<text x="58" y="1424" class="lbl">repeat x32 blocks</text>
+<text x="58" y="1444" class="tiny">same shared modulation; no per-block modulation weights</text>
+<rect x="395" y="1400" width="330" height="70" class="purple"/>
+<text x="408" y="1424" class="lbl">norm_out (AdaLayerNormContinuous)</text>
+<text x="408" y="1444" class="tiny">SiLU -&gt; Linear 4096 -&gt; 4096; LayerNorm no affine</text>
+<rect x="755" y="1400" width="240" height="70" class="orange"/>
+<text x="768" y="1424" class="lbl">proj_out</text>
+<text x="768" y="1444" class="tiny">Linear 4096 -&gt; 64</text>
+<rect x="1025" y="1400" width="300" height="70" class="blue"/>
+<text x="1038" y="1424" class="lbl">target token velocity</text>
+<text x="1038" y="1444" class="tiny">[B, HW, 64] flow-matching velocity</text>
+<rect x="1355" y="1400" width="250" height="70" class="orange"/>
+<text x="1368" y="1424" class="lbl">VAE decode z</text>
+<text x="1368" y="1444" class="tiny">64ch latent -&gt; RGB+alpha</text>
+<rect x="1635" y="1400" width="210" height="70" class="blue"/>
+<text x="1648" y="1424" class="lbl">output image</text>
+<text x="1648" y="1444" class="tiny">2048 / 1024</text>
+<path d="M365,1435 L393,1435" class="line"/><path d="M725,1435 L753,1435" class="line"/><path d="M995,1435 L1023,1435" class="line"/><path d="M1325,1435 L1353,1435" class="line"/><path d="M1605,1435 L1633,1435" class="line"/>
+<text x="40" y="1518" class="tiny">Configs: Qwen3-VL text hidden 4096, 36 layers, 32 Q heads x128, 8 KV heads; DiT 32 blocks, inner_dim 4096, 32 heads x128, MLP ratio 3 (12288), RoPE (16,56,56); VAE 4ch/16x, latent 64ch.</text>
+<text x="40" y="1537" class="tiny">TI: one placeholder, 4 learned vectors [4,4096], expanded attention mask; all Qwen3-VL/DiT/VAE weights frozen. Red path shows the only trainable conditioning entry.</text>
+</svg>
