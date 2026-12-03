@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import time
 from pathlib import Path
 
@@ -63,6 +64,19 @@ def main():
         for block in model.transformer_blocks:
             block.attn.processor = QwenImage21FlexAttnProcessor()
     elif args.mode == "flash4":
+        # Offline cache points at the exact downloaded commit, so avoid Hub
+        # branch/version resolution in kernels._versions.
+        import diffusers.models.attention_dispatch as ad
+        cfg = ad._HUB_KERNELS_REGISTRY[ad.AttentionBackendName.FLASH_4_HUB]
+        # Load the exact kernel from the locally synced HF snapshot. This avoids
+        # snapshot_download's Hub tree lookup entirely.
+        from pathlib import Path
+        from kernels import get_local_kernel
+        snap = os.environ["FA4_LOCAL_SNAPSHOT"]
+        kernel_module = get_local_kernel(Path(snap), "flash_attn4")
+        cfg.kernel_fn = getattr(kernel_module, cfg.function_attr)
+        cfg.revision = os.environ.get("FA4_REVISION")
+        cfg.version = None
         for block in model.transformer_blocks:
             block.attn.set_attention_backend("flash_4_hub")
     else:
