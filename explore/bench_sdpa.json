@@ -1,0 +1,23 @@
+{
+  "mode": "sdpa",
+  "compile": false,
+  "ok": true,
+  "warmup": 1,
+  "iters": 3,
+  "times": [
+    {
+      "forward_s": 0.5609652996063232,
+      "backward_s": 1.6050868034362793
+    },
+    {
+      "forward_s": 0.5828456878662109,
+      "backward_s": 1.4959437847137451
+    },
+    {
+      "forward_s": 0.564443826675415,
+      "backward_s": 1.4983739852905273
+    }
+  ],
+  "peak_alloc_gib": 21.68696880340576,
+  "peak_reserved_gib": 22.5703125
+}

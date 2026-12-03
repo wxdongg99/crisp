@@ -1,0 +1,61 @@
+mode flash4 compile False gpu NVIDIA B20Z
+Loading checkpoint shards:   0%|          | 0/2 [00:00<?, ?it/s]Loading checkpoint shards: 100%|██████████| 2/2 [00:00<00:00, 120.46it/s]
+load_s 16.66 params 7115124736
+An error occurred while fetching kernel 'kernels-community/flash-attn4' from the Hub: [Errno 101] Network is unreachable
+Traceback (most recent call last):
+  File "/home/solo/fa4_bench_env/lib/python3.10/site-packages/httpx/_transports/default.py", line 101, in map_httpcore_exceptions
+    yield
+  File "/home/solo/fa4_bench_env/lib/python3.10/site-packages/httpx/_transports/default.py", line 250, in handle_request
+    resp = self._pool.handle_request(req)
+  File "/home/solo/fa4_bench_env/lib/python3.10/site-packages/httpcore/_sync/connection_pool.py", line 256, in handle_request
+    raise exc from None
+  File "/home/solo/fa4_bench_env/lib/python3.10/site-packages/httpcore/_sync/connection_pool.py", line 236, in handle_request
+    response = connection.handle_request(
+  File "/home/solo/fa4_bench_env/lib/python3.10/site-packages/httpcore/_sync/connection.py", line 101, in handle_request
+    raise exc
+  File "/home/solo/fa4_bench_env/lib/python3.10/site-packages/httpcore/_sync/connection.py", line 78, in handle_request
+    stream = self._connect(request)
+  File "/home/solo/fa4_bench_env/lib/python3.10/site-packages/httpcore/_sync/connection.py", line 124, in _connect
+    stream = self._network_backend.connect_tcp(**kwargs)
+  File "/home/solo/fa4_bench_env/lib/python3.10/site-packages/httpcore/_backends/sync.py", line 207, in connect_tcp
+    with map_exceptions(exc_map):
+  File "/data/solo/Onevision-2/envs/onevision2/lib/python3.10/contextlib.py", line 153, in __exit__
+    self.gen.throw(typ, value, traceback)
+  File "/home/solo/fa4_bench_env/lib/python3.10/site-packages/httpcore/_exceptions.py", line 14, in map_exceptions
+    raise to_exc(exc) from exc
+httpcore.ConnectError: [Errno 101] Network is unreachable
+
+The above exception was the direct cause of the following exception:
+
+Traceback (most recent call last):
+  File "/home/solo/qwen21_lora_smoke/qwen21_attn_bench.py", line 130, in <module>
+    main()
+  File "/home/solo/qwen21_lora_smoke/qwen21_attn_bench.py", line 67, in main
+    block.attn.set_attention_backend("flash_4_hub")
+  File "/home/solo/qwen21_lora_smoke/diffusers_src/diffusers-main/src/diffusers/models/attention.py", line 174, in set_attention_backend
+    _maybe_download_kernel_for_backend(backend)
+  File "/home/solo/qwen21_lora_smoke/diffusers_src/diffusers-main/src/diffusers/models/attention_dispatch.py", line 740, in _maybe_download_kernel_for_backend
+    org_info = get_organization_overview(publisher)
+  File "/home/solo/fa4_bench_env/lib/python3.10/site-packages/huggingface_hub/utils/_validators.py", line 89, in _inner_fn
+    return fn(*args, **kwargs)
+  File "/home/solo/fa4_bench_env/lib/python3.10/site-packages/huggingface_hub/hf_api.py", line 11835, in get_organization_overview
+    r = get_session().get(
+  File "/home/solo/fa4_bench_env/lib/python3.10/site-packages/httpx/_client.py", line 1053, in get
+    return self.request(
+  File "/home/solo/fa4_bench_env/lib/python3.10/site-packages/httpx/_client.py", line 825, in request
+    return self.send(request, auth=auth, follow_redirects=follow_redirects)
+  File "/home/solo/fa4_bench_env/lib/python3.10/site-packages/httpx/_client.py", line 914, in send
+    response = self._send_handling_auth(
+  File "/home/solo/fa4_bench_env/lib/python3.10/site-packages/httpx/_client.py", line 942, in _send_handling_auth
+    response = self._send_handling_redirects(
+  File "/home/solo/fa4_bench_env/lib/python3.10/site-packages/httpx/_client.py", line 979, in _send_handling_redirects
+    response = self._send_single_request(request)
+  File "/home/solo/fa4_bench_env/lib/python3.10/site-packages/httpx/_client.py", line 1014, in _send_single_request
+    response = transport.handle_request(request)
+  File "/home/solo/fa4_bench_env/lib/python3.10/site-packages/httpx/_transports/default.py", line 249, in handle_request
+    with map_httpcore_exceptions():
+  File "/data/solo/Onevision-2/envs/onevision2/lib/python3.10/contextlib.py", line 153, in __exit__
+    self.gen.throw(typ, value, traceback)
+  File "/home/solo/fa4_bench_env/lib/python3.10/site-packages/httpx/_transports/default.py", line 118, in map_httpcore_exceptions
+    raise mapped_exc(message) from exc
+httpx.ConnectError: [Errno 101] Network is unreachable
