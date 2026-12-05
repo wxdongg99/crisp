@@ -52,3 +52,12 @@ tokens, model weights, or generated datasets.
 - `1f10272` — Qwen2.1 2K attention backends: SDPA/Flex/FA4 blockers
 - `fd21773` — FlashAttention4 offline kernel and blockers
 - This commit — company mask generation / run notes
+
+
+## Staged 1024 -> 2K schedule
+
+- Stage 1: `runs/pattern16_img2img_1024_4bit_5k/`, resolution 1024, 5000 steps.
+- Stage 2: `runs/pattern16_img2img_2k_finetune_1000/`, resolution 2048,
+  initialized from stage-1 `checkpoint-5000`, 1000 additional steps
+  (steps 5001..6000), learning rate 5e-5.
+- Stage-2 launcher: `explore/run_qwen21_img2img_stage2.sh`.
