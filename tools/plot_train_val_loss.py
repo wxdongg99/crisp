@@ -18,14 +18,50 @@ def main():
     ap.add_argument("metrics_csv", nargs="?", default=None)
     ap.add_argument("--log", default=None,
                     help="Optional training stdout log for step-level curves")
+    ap.add_argument("--tensorboard-dir", default=None,
+                    help="TensorBoard event directory; preferred for exact step alignment")
+    ap.add_argument("--val-key", default="val/loss_simple",
+                    choices=["val/loss_simple", "val/loss_simple_ema"],
+                    help="Validation scalar to plot (default: no-EMA)")
     ap.add_argument("--out", default="loss_curve.png")
     args = ap.parse_args()
+
+    if args.tensorboard_dir:
+        from tensorboard.backend.event_processing.event_accumulator import EventAccumulator
+        ea = EventAccumulator(args.tensorboard_dir, size_guidance={"scalars": 0})
+        ea.Reload()
+        tags = ea.Tags()["scalars"]
+        tkey = "train/loss_simple_step"
+        vkey = args.val_key
+        if tkey not in tags:
+            raise SystemExit(f"missing {tkey}; tags={tags}")
+        if vkey not in tags:
+            raise SystemExit(f"missing {vkey}; tags={tags}")
+        train = {e.step: e.value for e in ea.Scalars(tkey)}
+        val = {e.step: e.value for e in ea.Scalars(vkey)}
+        xs = sorted(set(train) | set(val))
+        tr = [train.get(x) for x in xs]
+        va = [val.get(x) for x in xs]
+        plt.figure(figsize=(8, 4.5))
+        plt.plot(xs, tr, label="train (no-EMA)", linewidth=1.0)
+        plt.plot(xs, va, label=vkey, linewidth=1.2)
+        plt.xlabel("optimizer step")
+        plt.ylabel("loss")
+        plt.title("Diffusion train / validation loss")
+        plt.grid(alpha=0.25)
+        plt.legend()
+        plt.tight_layout()
+        os.makedirs(os.path.dirname(os.path.abspath(args.out)), exist_ok=True)
+        plt.savefig(args.out, dpi=160)
+        print(f"saved {args.out} (train={len(train)}, val={len(val)}, val_key={vkey})")
+        return
 
     if args.log:
         import re
         step_re = re.compile(r"global_step=([0-9]+)")
         tpat = re.compile(r"train/loss_simple_step=([0-9.eE+-]+)")
-        vpat = re.compile(r"val/loss_simple_ema=([0-9.eE+-]+)")
+        vkey = args.val_key
+        vpat = re.compile(re.escape(vkey) + r"=([0-9.eE+-]+)")
         train, val = {}, {}
         with open(args.log, "r", errors="ignore") as f:
             text = f.read().replace("\r", "\n")
@@ -47,7 +83,7 @@ def main():
         va = [val.get(x) for x in xs]
         plt.figure(figsize=(8, 4.5))
         plt.plot(xs, tr, label="train", linewidth=1.0)
-        plt.plot(xs, va, label="val (EMA)", linewidth=1.2)
+        plt.plot(xs, va, label=vkey, linewidth=1.2)
         plt.xlabel("optimizer step")
         plt.ylabel("loss")
         plt.title("Diffusion train / validation loss")
@@ -72,6 +108,7 @@ def main():
         "loss_simple_epoch", "loss_simple",
     ])
     val_key = pick(fields, [
+        args.val_key,
         "val/loss_simple_ema", "val/loss_simple",
         "val_loss_simple_ema", "val_loss_simple",
     ])
@@ -102,7 +139,7 @@ def main():
 
     plt.figure(figsize=(8, 4.5))
     plt.plot(xs, tr, label="train", linewidth=1.5)
-    plt.plot(xs, va, label="val (EMA)", linewidth=1.5)
+    plt.plot(xs, va, label=val_key, linewidth=1.5)
     plt.xlabel("epoch / step")
     plt.ylabel("loss")
     plt.title("Diffusion train / validation loss")
