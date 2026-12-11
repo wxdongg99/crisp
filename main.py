@@ -268,12 +268,19 @@ def get_parser(**parser_kwargs):
                         type=str,
                         help="Word to use as source for initial token embedding")
 
+    parser.add_argument(
+        "--val_loss_enable", type=int, default=1, choices=[0, 1],
+        help="Enable validation loss logging (default: 1). Set 0 to disable "
+             "the validation loop and its loss curve.")
     return parser
 
 parser = get_parser()
 parser = Trainer.add_argparse_args(parser)
 
 opt, unknown = parser.parse_known_args()
+if not int(getattr(opt, "val_loss_enable", 1)):
+    opt.limit_val_batches = 0
+    opt.num_sanity_val_steps = 0
 # import wandb
 # wandb.init(config=opt,
 #            project='anomaly diffusion',
