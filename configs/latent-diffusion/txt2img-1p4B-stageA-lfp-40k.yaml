@@ -126,6 +126,8 @@ lightning:
       target: main.ImageLogger
       params:
         batch_frequency: 500
+        val_image_per_epoch: true
+        val_batch_frequency: 1000
         max_images: 8
         increase_log_steps: False
 

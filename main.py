@@ -457,10 +457,14 @@ class SetupCallback(Callback):
 class ImageLogger(Callback):
     def __init__(self, batch_frequency, max_images, clamp=True, increase_log_steps=True,
                  rescale=True, disabled=False, log_on_batch_idx=False, log_first_step=False,
-                 log_images_kwargs=None,test_dataset=False,sample_name=None,anomaly_name=None,attention_mask=False):
+                 log_images_kwargs=None,test_dataset=False,sample_name=None,anomaly_name=None,attention_mask=False,
+                 val_batch_frequency=1000, val_image_per_epoch=True):
         super().__init__()
         self.rescale = rescale
         self.batch_freq = batch_frequency
+        self.val_batch_freq = val_batch_frequency
+        self.val_image_per_epoch = val_image_per_epoch
+        self._last_val_image_epoch = -1
         self.max_images = max_images
         self.logger_log_images = {}
         if hasattr(pl.loggers, "TestTubeLogger"):
@@ -518,7 +522,17 @@ class ImageLogger(Callback):
     def log_img(self, pl_module, batch, batch_idx, split="train"):
         check_idx = batch_idx if self.log_on_batch_idx else pl_module.global_step
         # print(check_idx,self.batch_freq,split)
-        if ((self.check_frequency(check_idx) or split=='val') and  # batch_idx % self.batch_freq == 0
+        if split == "val":
+            if self.val_image_per_epoch:
+                epoch = int(getattr(pl_module, "current_epoch", 0))
+                freq_ok = (epoch != self._last_val_image_epoch)
+                if freq_ok:
+                    self._last_val_image_epoch = epoch
+            else:
+                freq_ok = (check_idx % self.val_batch_freq == 0)
+        else:
+            freq_ok = self.check_frequency(check_idx)
+        if ((freq_ok) and
                 hasattr(pl_module, "log_images") and
                 callable(pl_module.log_images) and
                 self.max_images > 0):
