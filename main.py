@@ -121,6 +121,18 @@ def get_parser(**parser_kwargs):
         help="Stage-B: disable the trainable PSP in the residual branch; "
              "Stage-A principal keeps its frozen PSP.")
     parser.add_argument(
+        "--lora_enable", type=int, default=0, choices=[0, 1],
+        help="Enable LoRA on UNet attention linears for Stage-A.")
+    parser.add_argument("--lora_rank", type=int, default=16)
+    parser.add_argument("--lora_alpha", type=float, default=16.0)
+    parser.add_argument("--lora_dropout", type=float, default=0.05)
+    parser.add_argument("--lora_lr", type=float, default=1e-4,
+                        help="Separate learning rate for LoRA parameters.")
+    parser.add_argument(
+        "--lora_target_modules", type=str,
+        default="to_q,to_k,to_v,to_out.0",
+        help="Comma-separated attention linear suffixes.")
+    parser.add_argument(
         "--stage_b_init_from", type=str, default="random",
         choices=["random", "stage_a"],
         help="Initialize Stage-B residual embedding manager randomly or from "
@@ -733,6 +745,15 @@ if __name__ == "__main__":
         elif opt.spatial_encoder:
             model.prepare_spatial_encoder()
 
+        if int(getattr(opt, "lora_enable", 0)):
+            targets = [x.strip() for x in
+                       str(opt.lora_target_modules).split(",") if x.strip()]
+            model.enable_lora(
+                rank=int(opt.lora_rank), alpha=float(opt.lora_alpha),
+                dropout=float(opt.lora_dropout), targets=targets)
+            model.lora_lr = float(opt.lora_lr)
+            print("[LoRA] trainable params: "
+                  f"{sum(p.numel() for p in model.lora_parameters()):,}")
         stage = str(getattr(opt, 'stage', 'single'))
         if int(getattr(opt, 'bg_token_enable', 0)) and \
                 model.embedding_manager is not None:

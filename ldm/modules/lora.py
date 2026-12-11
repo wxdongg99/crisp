@@ -1,0 +1,65 @@
+"""Minimal LoRA layers for attention linears, PEFT/Qwen-Image style.
+
+The injected layer is frozen; only A/B matrices are trainable.
+Scaling follows PEFT: alpha / rank.
+"""
+import math
+
+import torch
+import torch.nn as nn
+import torch.nn.functional as F
+
+
+class LoRALinear(nn.Module):
+    def __init__(self, base: nn.Linear, rank: int = 16, alpha: float = 16.0,
+                 dropout: float = 0.05):
+        super().__init__()
+        self.base = base
+        for p in self.base.parameters():
+            p.requires_grad_(False)
+        self.rank = int(rank)
+        self.alpha = float(alpha)
+        self.scale = self.alpha / max(1, self.rank)
+        self.dropout = nn.Dropout(float(dropout))
+
+        self.lora_A = nn.Parameter(torch.empty(self.rank, base.in_features))
+        self.lora_B = nn.Parameter(torch.zeros(base.out_features, self.rank))
+        nn.init.kaiming_uniform_(self.lora_A, a=math.sqrt(5))
+
+    def forward(self, x):
+        out = self.base(x)
+        h = F.linear(self.dropout(x), self.lora_A)
+        return out + self.scale * F.linear(h, self.lora_B)
+
+
+def inject_lora(module, rank=16, alpha=16.0, dropout=0.05,
+                targets=("to_q", "to_k", "to_v", "to_out.0")):
+    """Replace matching ``nn.Linear`` children with ``LoRALinear`` in-place."""
+    replaced = []
+    targets = tuple(targets)
+    for name, child in list(module.named_modules()):
+        if not isinstance(child, nn.Linear):
+            continue
+        if not any(name == t or name.endswith("." + t) for t in targets):
+            continue
+        # Locate the direct parent and attribute name.
+        parent_name, _, attr = name.rpartition(".")
+        parent = module.get_submodule(parent_name) if parent_name else module
+        setattr(parent, attr, LoRALinear(child, rank, alpha, dropout))
+        replaced.append(name)
+    return replaced
+
+
+def lora_parameters(module):
+    return [p for n, p in module.named_parameters()
+            if ".lora_A" in n or ".lora_B" in n]
+
+
+def lora_state_dict(module):
+    return {n: p.detach().cpu() for n, p in module.named_parameters()
+            if ".lora_A" in n or ".lora_B" in n}
+
+
+def load_lora_state_dict(module, state):
+    missing, unexpected = module.load_state_dict(state, strict=False)
+    return missing, unexpected

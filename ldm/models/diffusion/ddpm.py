@@ -26,6 +26,8 @@ from ldm.modules.ema import LitEma
 from ldm.modules.distributions.distributions import normal_kl, DiagonalGaussianDistribution
 from ldm.models.autoencoder import VQModelInterface, IdentityFirstStage, AutoencoderKL
 from ldm.modules.diffusionmodules.util import make_beta_schedule, extract_into_tensor, noise_like
+from ldm.modules.lora import (inject_lora, lora_parameters, lora_state_dict,
+                              load_lora_state_dict)
 from ldm.models.diffusion.ddim import DDIMSampler
 from ldm.models.diffusion.lfp import tbf_resize_mask
 from ldm.models.diffusion.bprc import bprc_residual_loss
@@ -464,6 +466,8 @@ class LatentDiffusion(DDPM):
         self._stage_b_gen_cond_uc=None
         self._stage_a_embedding_manager=None
         self._stage_b_gen_cond_a=None
+        self.lora_enabled=False
+        self.lora_lr=1e-4
         self.num_timesteps_cond = default(num_timesteps_cond, 1)
         self.scale_by_std = scale_by_std
         assert self.num_timesteps_cond <= kwargs['timesteps']
@@ -523,6 +527,32 @@ class LatentDiffusion(DDPM):
         if data_enhance:
             from utils import random_transform
             self.data_enhance=random_transform()
+    def enable_lora(self, rank=16, alpha=16.0, dropout=0.05,
+                    targets=("to_q", "to_k", "to_v", "to_out.0")):
+        """Inject LoRA into attention linears and freeze their base layers."""
+        if self.lora_enabled:
+            return []
+        replaced = inject_lora(
+            self.model.diffusion_model, rank=rank, alpha=alpha,
+            dropout=dropout, targets=targets)
+        self.lora_enabled = True
+        print(f"[LoRA] injected {len(replaced)} layers: {replaced}")
+        return replaced
+
+    def lora_parameters(self):
+        return lora_parameters(self.model.diffusion_model)
+
+    def save_lora(self, path):
+        if self.lora_enabled:
+            torch.save(lora_state_dict(self.model.diffusion_model), path)
+
+    def load_lora(self, path):
+        state = torch.load(path, map_location="cpu")
+        missing, unexpected = load_lora_state_dict(
+            self.model.diffusion_model, state)
+        print(f"[LoRA] loaded {path}; missing={len(missing)} "
+              f"unexpected={len(unexpected)}")
+
     def prepare_test_dataset(self,sample_name,anomaly_name):
         self.sample_name = sample_name
         self.anomaly_name=anomaly_name
@@ -1808,7 +1838,13 @@ class LatentDiffusion(DDPM):
             #                {'params': self.embedding_manager.spatial_encoder_model.parameters(), 'lr': 1}]
             params = list(self.embedding_manager.embedding_parameters())
             params += list(self.embedding_manager.spatial_encoder_model.parameters())
-            opt = torch.optim.Adam(params,lr=lr)
+            if self.lora_enabled:
+                groups = [{"params": params, "lr": lr},
+                          {"params": self.lora_parameters(),
+                           "lr": float(getattr(self, "lora_lr", 1e-4))}]
+                opt = torch.optim.Adam(groups)
+            else:
+                opt = torch.optim.Adam(params,lr=lr)
             return opt
         if self.spatial_encoder:
             params=list(self.embedding_manager.spatial_encoder_model.parameters())
@@ -1895,6 +1931,8 @@ class LatentDiffusion(DDPM):
                 torch.save(self.embedding_manager.spatial_encoder_model.state_dict(),os.path.join(self.trainer.checkpoint_callback.dirpath, "spatial_encoder.pt"))
             self.embedding_manager.save(os.path.join(self.trainer.checkpoint_callback.dirpath, "embeddings.pt"))
             self.embedding_manager.save(os.path.join(self.trainer.checkpoint_callback.dirpath, f"embeddings_gs-{self.global_step}.pt"))
+            if self.lora_enabled:
+                self.save_lora(os.path.join(self.trainer.checkpoint_callback.dirpath, "lora.pt"))
 
     def test(self):
         from torchvision.utils import save_image

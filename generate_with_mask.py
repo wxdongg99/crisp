@@ -141,6 +141,14 @@ if __name__ == "__main__":
         "--stage_a_root", type=str, default="logs/anomaly-checkpoints",
         help="Stage-A run root containing checkpoints/ (default: logs path).")
     parser.add_argument(
+        "--lora_ckpt", type=str, default=None,
+        help="Optional LoRA state dict (.pt) for Stage-A inference.")
+    parser.add_argument("--lora_rank", type=int, default=16)
+    parser.add_argument("--lora_alpha", type=float, default=16.0)
+    parser.add_argument("--lora_dropout", type=float, default=0.05)
+    parser.add_argument(
+        "--lora_target_modules", type=str, default="to_q,to_k,to_v,to_out.0")
+    parser.add_argument(
         "--stage_b_no_psp", action="store_true", default=False,
         help="Stage-B residual branch was trained without PSP.")
     parser.add_argument(
@@ -168,6 +176,12 @@ if __name__ == "__main__":
     model = model.to(device)
     sampler = DDIMSampler(model)
     model.prepare_spatial_encoder(optimze_together=True)
+    if opt.lora_ckpt:
+        _targets = [x.strip() for x in
+                    str(opt.lora_target_modules).split(",") if x.strip()]
+        model.enable_lora(rank=opt.lora_rank, alpha=opt.lora_alpha,
+                          dropout=opt.lora_dropout, targets=_targets)
+        model.load_lora(opt.lora_ckpt)
     _ckpt_dir = os.path.join(opt.stage_a_root, "checkpoints")
     if opt.stage_b_root:
         model.enable_stage_b_generation(
