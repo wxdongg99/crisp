@@ -27,9 +27,13 @@ class LoRALinear(nn.Module):
         nn.init.kaiming_uniform_(self.lora_A, a=math.sqrt(5))
 
     def forward(self, x):
-        out = self.base(x)
-        h = F.linear(self.dropout(x), self.lora_A)
-        return out + self.scale * F.linear(h, self.lora_B)
+        # x: [..., in_features]
+        base_output = self.base(x)  # [..., out_features]
+        # A projects x to rank r: [..., in_features] -> [..., r]
+        lora_hidden = F.linear(self.dropout(x), self.lora_A)
+        # B projects rank r back to out_features: [..., r] -> [..., out_features]
+        lora_delta = F.linear(lora_hidden, self.lora_B)
+        return base_output + self.scale * lora_delta
 
 
 def inject_lora(module, rank=16, alpha=16.0, dropout=0.05,
