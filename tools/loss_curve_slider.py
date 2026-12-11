@@ -58,7 +58,7 @@ def main():
     slider_html = """
     <div style="font-family: sans-serif; padding: 10px 60px;">
       <label>平滑系数 smoothing: <b id="aval">%(smooth).3f</b></label>
-      <input id="smooth" type="range" min="0" max="0.95" step="0.001"
+      <input id="smooth" type="range" min="0" max="0.999" step="0.001"
              value="%(smooth).3f"
              style="width: 440px; vertical-align: middle;">
       <span style="color:#666">（0=raw，越接近1越平滑；间隔 0.001）</span>
