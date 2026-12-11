@@ -272,6 +272,9 @@ def get_parser(**parser_kwargs):
         "--val_loss_enable", type=int, default=1, choices=[0, 1],
         help="Enable validation loss logging (default: 1). Set 0 to disable "
              "the validation loop and its loss curve.")
+    parser.add_argument(
+        "--val_loss_interval", type=int, default=10,
+        help="Run validation every N optimizer steps (default: 10).")
     return parser
 
 parser = get_parser()
@@ -281,6 +284,8 @@ opt, unknown = parser.parse_known_args()
 if not int(getattr(opt, "val_loss_enable", 1)):
     opt.limit_val_batches = 0
     opt.num_sanity_val_steps = 0
+else:
+    opt.val_check_interval = int(getattr(opt, "val_loss_interval", 10))
 # import wandb
 # wandb.init(config=opt,
 #            project='anomaly diffusion',
