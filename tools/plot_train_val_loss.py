@@ -39,14 +39,14 @@ def main():
             raise SystemExit(f"missing {vkey}; tags={tags}")
         train = {e.step: e.value for e in ea.Scalars(tkey)}
         val = {e.step: e.value for e in ea.Scalars(vkey)}
-        xs = sorted(set(train) | set(val))
-        tr = [train.get(x) for x in xs]
-        va = [val.get(x) for x in xs]
+        tx = sorted(train)
+        vx = sorted(val)
         plt.figure(figsize=(9, 5))
-        plt.plot(xs, va, label=vkey, linewidth=0.8, alpha=0.45,
-                 color="tab:orange")
-        plt.plot(xs, tr, label="train (no-EMA)", linewidth=2.0,
-                 marker=".", markersize=4, color="tab:blue")
+        plt.plot(vx, [val[x] for x in vx], label=vkey, linewidth=0.8,
+                 alpha=0.45, color="tab:orange")
+        plt.plot(tx, [train[x] for x in tx], label="train (no-EMA)",
+                 linewidth=2.0, marker=".", markersize=4,
+                 color="tab:blue")
         plt.xlabel("optimizer step")
         plt.ylabel("loss")
         plt.title("Diffusion train / validation loss")
@@ -80,14 +80,14 @@ def main():
                     val[step] = float(m.group(1))
         if not train:
             raise SystemExit("no step-level train loss found in --log")
-        xs = sorted(set(train) | set(val))
-        tr = [train.get(x) for x in xs]
-        va = [val.get(x) for x in xs]
+        tx = sorted(train)
+        vx = sorted(val)
         plt.figure(figsize=(9, 5))
-        plt.plot(xs, va, label=vkey, linewidth=0.8, alpha=0.45,
-                 color="tab:orange")
-        plt.plot(xs, tr, label="train", linewidth=2.0,
-                 marker=".", markersize=4, color="tab:blue")
+        plt.plot(vx, [val[x] for x in vx], label=vkey, linewidth=0.8,
+                 alpha=0.45, color="tab:orange")
+        plt.plot(tx, [train[x] for x in tx], label="train",
+                 linewidth=2.0, marker=".", markersize=4,
+                 color="tab:blue")
         plt.xlabel("optimizer step")
         plt.ylabel("loss")
         plt.title("Diffusion train / validation loss")
