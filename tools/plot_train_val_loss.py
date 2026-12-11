@@ -6,6 +6,24 @@ import os
 import matplotlib.pyplot as plt
 
 
+def smooth_series(xs, ys, weight):
+    """TensorBoard-style debiased exponential moving average."""
+    weight = max(0.0, min(0.999, float(weight)))
+    if weight <= 0:
+        return list(ys)
+    out = []
+    last = 0.0
+    num = 0
+    for y in ys:
+        if y is None:
+            out.append(None)
+            continue
+        last = last * weight + (1.0 - weight) * float(y)
+        num += 1
+        out.append(last / (1.0 - weight ** num))
+    return out
+
+
 def pick(fieldnames, candidates):
     for c in candidates:
         if c in fieldnames:
@@ -23,6 +41,8 @@ def main():
     ap.add_argument("--val-key", default="val/loss_simple",
                     choices=["val/loss_simple", "val/loss_simple_ema"],
                     help="Validation scalar to plot (default: no-EMA)")
+    ap.add_argument("--smooth", type=float, default=0.6,
+                    help="TensorBoard-style EMA smoothing; 0 disables")
     ap.add_argument("--out", default="loss_curve.png")
     args = ap.parse_args()
 
@@ -41,11 +61,19 @@ def main():
         val = {e.step: e.value for e in ea.Scalars(vkey)}
         tx = sorted(train)
         vx = sorted(val)
+        vy = [val[x] for x in vx]
+        ty = [train[x] for x in tx]
+        vs = smooth_series(vx, vy, args.smooth)
+        ts = smooth_series(tx, ty, args.smooth)
         plt.figure(figsize=(9, 5))
-        plt.plot(vx, [val[x] for x in vx], label=vkey, linewidth=0.8,
-                 alpha=0.45, color="tab:orange")
-        plt.plot(tx, [train[x] for x in tx], label="train (no-EMA)",
-                 linewidth=2.0, marker=".", markersize=4,
+        if args.smooth > 0:
+            plt.plot(vx, vy, color="tab:orange", alpha=0.18, linewidth=0.7,
+                     label=vkey + " raw")
+            plt.plot(tx, ty, color="tab:blue", alpha=0.18, linewidth=0.7,
+                     label="train raw")
+        plt.plot(vx, vs, label=vkey + " (smoothed)", linewidth=1.8,
+                 color="tab:orange")
+        plt.plot(tx, ts, label="train (no-EMA, smoothed)", linewidth=2.0,
                  color="tab:blue")
         plt.xlabel("optimizer step")
         plt.ylabel("loss")
@@ -82,11 +110,19 @@ def main():
             raise SystemExit("no step-level train loss found in --log")
         tx = sorted(train)
         vx = sorted(val)
+        vy = [val[x] for x in vx]
+        ty = [train[x] for x in tx]
+        vs = smooth_series(vx, vy, args.smooth)
+        ts = smooth_series(tx, ty, args.smooth)
         plt.figure(figsize=(9, 5))
-        plt.plot(vx, [val[x] for x in vx], label=vkey, linewidth=0.8,
-                 alpha=0.45, color="tab:orange")
-        plt.plot(tx, [train[x] for x in tx], label="train",
-                 linewidth=2.0, marker=".", markersize=4,
+        if args.smooth > 0:
+            plt.plot(vx, vy, color="tab:orange", alpha=0.18, linewidth=0.7,
+                     label=vkey + " raw")
+            plt.plot(tx, ty, color="tab:blue", alpha=0.18, linewidth=0.7,
+                     label="train raw")
+        plt.plot(vx, vs, label=vkey + " (smoothed)", linewidth=1.8,
+                 color="tab:orange")
+        plt.plot(tx, ts, label="train (smoothed)", linewidth=2.0,
                  color="tab:blue")
         plt.xlabel("optimizer step")
         plt.ylabel("loss")
