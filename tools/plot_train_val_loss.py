@@ -42,9 +42,11 @@ def main():
         xs = sorted(set(train) | set(val))
         tr = [train.get(x) for x in xs]
         va = [val.get(x) for x in xs]
-        plt.figure(figsize=(8, 4.5))
-        plt.plot(xs, tr, label="train (no-EMA)", linewidth=1.0)
-        plt.plot(xs, va, label=vkey, linewidth=1.2)
+        plt.figure(figsize=(9, 5))
+        plt.plot(xs, va, label=vkey, linewidth=0.8, alpha=0.45,
+                 color="tab:orange")
+        plt.plot(xs, tr, label="train (no-EMA)", linewidth=2.0,
+                 marker=".", markersize=4, color="tab:blue")
         plt.xlabel("optimizer step")
         plt.ylabel("loss")
         plt.title("Diffusion train / validation loss")
@@ -81,9 +83,11 @@ def main():
         xs = sorted(set(train) | set(val))
         tr = [train.get(x) for x in xs]
         va = [val.get(x) for x in xs]
-        plt.figure(figsize=(8, 4.5))
-        plt.plot(xs, tr, label="train", linewidth=1.0)
-        plt.plot(xs, va, label=vkey, linewidth=1.2)
+        plt.figure(figsize=(9, 5))
+        plt.plot(xs, va, label=vkey, linewidth=0.8, alpha=0.45,
+                 color="tab:orange")
+        plt.plot(xs, tr, label="train", linewidth=2.0,
+                 marker=".", markersize=4, color="tab:blue")
         plt.xlabel("optimizer step")
         plt.ylabel("loss")
         plt.title("Diffusion train / validation loss")
