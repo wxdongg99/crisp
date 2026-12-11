@@ -49,7 +49,10 @@ def inject_lora(module, rank=16, alpha=16.0, dropout=0.05,
         # Locate the direct parent and attribute name.
         parent_name, _, attr = name.rpartition(".")
         parent = module.get_submodule(parent_name) if parent_name else module
-        setattr(parent, attr, LoRALinear(child, rank, alpha, dropout))
+        lora = LoRALinear(child, rank, alpha, dropout)
+        # Newly created Parameters default to CPU; match the frozen base layer.
+        lora = lora.to(device=child.weight.device, dtype=child.weight.dtype)
+        setattr(parent, attr, lora)
         replaced.append(name)
     return replaced
 
