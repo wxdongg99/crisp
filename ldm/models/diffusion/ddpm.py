@@ -480,6 +480,7 @@ class LatentDiffusion(DDPM):
         self.lora_lr=1e-4
         self.lora_train_bank='0'
         self.stage0_lora_loaded=False
+        self.lfp_cache_enable=True
         self._lfp_cache={}
         self.num_timesteps_cond = default(num_timesteps_cond, 1)
         self.scale_by_std = scale_by_std
@@ -1381,7 +1382,9 @@ class LatentDiffusion(DDPM):
                 mask,
                 target_size=self.model.diffusion_model.image_size,
                 downsample_method=getattr(self, 'mask_pool_type', 'tbf'),
-                cache_key=lfp_uid, allow_cache=not augmented)
+                cache_key=lfp_uid,
+                allow_cache=(not augmented) and bool(
+                    getattr(self, "lfp_cache_enable", True)))
             #mask=1-mask
         #print(mask,mask.mean())
         #x_start=torch.zeros_like(x_start)*mask+(1-mask)*x_start

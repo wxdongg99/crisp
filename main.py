@@ -137,6 +137,9 @@ def get_parser(**parser_kwargs):
         default="to_q,to_k,to_v,to_out.0",
         help="Comma-separated attention linear suffixes.")
     parser.add_argument(
+        "--lfp_cache_enable", type=int, default=1, choices=[0, 1],
+        help="Cache LFP projections for unaugmented samples (default 1).")
+    parser.add_argument(
         "--stage0_val_bg_mask", type=int, default=1, choices=[0, 1],
         help="Stage-0 validation: use inverted background mask (default 1).")
     parser.add_argument(
@@ -486,13 +489,16 @@ class ImageLogger(Callback):
     def __init__(self, batch_frequency, max_images, clamp=True, increase_log_steps=True,
                  rescale=True, disabled=False, log_on_batch_idx=False, log_first_step=False,
                  log_images_kwargs=None,test_dataset=False,sample_name=None,anomaly_name=None,attention_mask=False,
-                 val_batch_frequency=1000, val_image_per_epoch=True):
+                 val_batch_frequency=1000, val_image_per_epoch=True,
+                 train_image_per_epoch=True):
         super().__init__()
         self.rescale = rescale
         self.batch_freq = batch_frequency
         self.val_batch_freq = val_batch_frequency
         self.val_image_per_epoch = val_image_per_epoch
+        self.train_image_per_epoch = train_image_per_epoch
         self._last_val_image_epoch = -1
+        self._last_train_image_epoch = -1
         self.max_images = max_images
         self.logger_log_images = {}
         if hasattr(pl.loggers, "TestTubeLogger"):
@@ -558,6 +564,11 @@ class ImageLogger(Callback):
                     self._last_val_image_epoch = epoch
             else:
                 freq_ok = (check_idx % self.val_batch_freq == 0)
+        elif self.train_image_per_epoch:
+            epoch = int(getattr(pl_module, "current_epoch", 0))
+            freq_ok = (epoch != self._last_train_image_epoch)
+            if freq_ok:
+                self._last_train_image_epoch = epoch
         else:
             freq_ok = self.check_frequency(check_idx)
         if ((freq_ok) and
@@ -863,6 +874,7 @@ if __name__ == "__main__":
                       "Stage-A frozen PSP remains active")
         # Training mask projection (LFP by default).
         model.mask_pool_type = str(getattr(opt, 'mask_pool_type', 'tbf'))
+        model.lfp_cache_enable = bool(int(getattr(opt, 'lfp_cache_enable', 1)))
         if int(getattr(opt, 'bg_token_freeze', 0)) and \
                 model.embedding_manager is not None:
             model.embedding_manager.freeze_bg_token_embeddings(True)
