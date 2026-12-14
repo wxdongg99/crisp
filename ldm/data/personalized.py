@@ -231,8 +231,12 @@ class Personalized_mvtec_encoder(Dataset):
                 cls_key = sample_name + '+' + anomaly_name
                 good_dir = os.path.join(
                     self.data_root, sample_name, 'train', 'good')
+                # ZJU stores all normal training images in train/good/all.
+                all_dir = os.path.join(good_dir, 'all')
                 per_class_dir = os.path.join(good_dir, anomaly_name)
-                if os.path.isdir(per_class_dir):
+                if os.path.isdir(all_dir):
+                    good_dir = all_dir
+                elif os.path.isdir(per_class_dir):
                     good_dir = per_class_dir
                 if not os.path.isdir(good_dir):
                     print(f'[BgOnly] WARN: missing normal dir {good_dir}')
