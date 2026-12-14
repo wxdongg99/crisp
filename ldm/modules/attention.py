@@ -251,6 +251,8 @@ class SpatialTransformer(nn.Module):
                                  kernel_size=1,
                                  stride=1,
                                  padding=0)
+        self.use_checkpoint = bool(use_checkpoint)
+        self.use_sdpa = bool(use_sdpa)
 
         self.transformer_blocks = nn.ModuleList(
             [BasicTransformerBlock(inner_dim, n_heads, d_head, dropout=dropout,
