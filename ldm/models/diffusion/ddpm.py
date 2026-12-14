@@ -27,8 +27,9 @@ from ldm.modules.distributions.distributions import normal_kl, DiagonalGaussianD
 from ldm.models.autoencoder import VQModelInterface, IdentityFirstStage, AutoencoderKL
 from ldm.modules.diffusionmodules.util import make_beta_schedule, extract_into_tensor, noise_like
 from ldm.modules.lora import (inject_lora, add_stage_a_adapters,
-                              freeze_lora_bank, lora_parameters,
-                              lora_state_dict, load_lora_state_dict)
+                              freeze_lora_bank, merge_lora_bank0,
+                              lora_parameters, lora_state_dict,
+                              load_lora_state_dict)
 from ldm.models.diffusion.ddim import DDIMSampler
 from ldm.models.diffusion.lfp import tbf_resize_mask
 from ldm.models.diffusion.bprc import bprc_residual_loss
@@ -474,7 +475,8 @@ class LatentDiffusion(DDPM):
         self._stage_b_gen_cond_a=None
         self.lora_enabled=False
         self.lora_lr=1e-4
-        self.lora_train_bank='0' 
+        self.lora_train_bank='0'
+        self.stage0_lora_loaded=False
         self.num_timesteps_cond = default(num_timesteps_cond, 1)
         self.scale_by_std = scale_by_std
         assert self.num_timesteps_cond <= kwargs['timesteps']
@@ -555,6 +557,9 @@ class LatentDiffusion(DDPM):
             self.model.diffusion_model, rank=rank, alpha=alpha,
             dropout=dropout)
         freeze_lora_bank(self.model.diffusion_model, bank='0', freeze=True)
+        if self.stage0_lora_loaded:
+            n = merge_lora_bank0(self.model.diffusion_model)
+            print(f"[LoRA-A] merged frozen Stage-0 bank into {n} base linears")
         self.lora_train_bank = 'A'
         print(f"[LoRA-A] added {len(added)} anomaly adapters; bank0 frozen")
         return added
@@ -573,6 +578,8 @@ class LatentDiffusion(DDPM):
         state = torch.load(path, map_location='cpu', weights_only=True)
         missing, unexpected = load_lora_state_dict(
             self.model.diffusion_model, state)
+        if str(bank).lower() == '0':
+            self.stage0_lora_loaded = True
         print(f"[LoRA-{bank}] loaded {path}; missing={len(missing)} "
               f"unexpected={len(unexpected)}")
 

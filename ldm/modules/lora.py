@@ -22,7 +22,10 @@ class LoRALinear(nn.Module):
         self.rank = int(rank)
         self.alpha = float(alpha)
         self.scale = self.alpha / max(1, self.rank)
-        self.dropout = nn.Dropout(float(dropout))
+        self.dropout_p = float(dropout)
+        self.stage0_frozen = False
+        self.stage0_merged = False
+        self.stage_a_frozen = False
 
         # Stage-0 / background bank.
         self.lora_A = nn.Parameter(torch.empty(self.rank, base.in_features))
@@ -34,7 +37,7 @@ class LoRALinear(nn.Module):
         self.lora_A_stage_a = None
         self.lora_B_stage_a = None
         self.scale_stage_a = 0.0
-        self.dropout_stage_a = None
+        self.dropout_stage_a_p = 0.0
 
     def add_stage_a_adapter(self, rank=16, alpha=16.0, dropout=0.05):
         if self.has_stage_a:
@@ -42,7 +45,7 @@ class LoRALinear(nn.Module):
         self.rank_stage_a = int(rank)
         self.alpha_stage_a = float(alpha)
         self.scale_stage_a = self.alpha_stage_a / max(1, self.rank_stage_a)
-        self.dropout_stage_a = nn.Dropout(float(dropout))
+        self.dropout_stage_a_p = float(dropout)
         self.lora_A_stage_a = nn.Parameter(
             torch.empty(self.rank_stage_a, self.base.in_features))
         self.lora_B_stage_a = nn.Parameter(
@@ -54,13 +57,31 @@ class LoRALinear(nn.Module):
     def forward(self, x):
         # x: [..., in_features]
         base_output = self.base(x)
-        h = F.linear(self.dropout(x), self.lora_A)
-        out = base_output + self.scale * F.linear(h, self.lora_B)
+        out = base_output
+        if not self.stage0_merged:
+            # Frozen background LoRA never uses dropout, even if its parent
+            # model is accidentally left in train() mode.
+            x0 = F.dropout(x, p=self.dropout_p,
+                           training=(self.training and not self.stage0_frozen))
+            h = F.linear(x0, self.lora_A)
+            out = out + self.scale * F.linear(h, self.lora_B)
         if self.has_stage_a:
-            h_a = F.linear(self.dropout_stage_a(x), self.lora_A_stage_a)
+            xa = F.dropout(x, p=self.dropout_stage_a_p,
+                           training=(self.training and not self.stage_a_frozen))
+            h_a = F.linear(xa, self.lora_A_stage_a)
             out = out + self.scale_stage_a * F.linear(
                 h_a, self.lora_B_stage_a)
         return out
+
+    def merge_stage0(self):
+        """Fold the frozen Stage-0 update into the base linear weight."""
+        if self.stage0_merged:
+            return
+        delta = self.scale * (self.lora_B @ self.lora_A)
+        self.base.weight.data.add_(delta.to(
+            device=self.base.weight.device, dtype=self.base.weight.dtype))
+        self.stage0_merged = True
+        self.stage0_frozen = True
 
 
 def inject_lora(module, rank=16, alpha=16.0, dropout=0.05,
@@ -114,6 +135,23 @@ def lora_state_dict(module, bank="0"):
 def freeze_lora_bank(module, bank="0", freeze=True):
     for p in lora_parameters(module, bank):
         p.requires_grad_(not freeze)
+    bank = str(bank).lower()
+    for m in module.modules():
+        if isinstance(m, LoRALinear):
+            if bank == "a":
+                m.stage_a_frozen = bool(freeze)
+            else:
+                m.stage0_frozen = bool(freeze)
+
+
+def merge_lora_bank0(module):
+    """Merge Stage-0 LoRA into base weights once, removing its forward cost."""
+    count = 0
+    for m in module.modules():
+        if isinstance(m, LoRALinear) and not m.stage0_merged:
+            m.merge_stage0()
+            count += 1
+    return count
 
 
 def load_lora_state_dict(module, state):
