@@ -188,13 +188,16 @@ class Personalized_mvtec_encoder(Dataset):
             img_path=os.path.join(self.data_root,sample_name,'test',anomaly_name)
             mask_path=os.path.join(self.data_root,sample_name,'ground_truth',anomaly_name)
             img_files, mask_files = pair_image_mask_files(img_path, mask_path)
-            for idx in range(len(img_files)):
-                if set in ('train', 'bg_only') and idx>len(img_files)//3:
+            n_total = len(img_files)
+            n_train = n_total // 3          # exactly the first third
+            n_val = min(3, n_total - n_train)  # held-out subset, kept disjoint
+            for idx in range(n_total):
+                if set in ('train', 'bg_only') and idx >= n_train:
                     break
                 if set not in ('train', 'bg_only'):
-                    if idx<len(img_files)//3:
+                    if idx < n_train:
                         continue
-                    elif idx>len(img_files)//3+1:
+                    elif idx >= n_train + n_val:
                         break
                 mask_filename = mask_files[idx]
                 img_filename = img_files[idx]
@@ -265,7 +268,9 @@ class Personalized_mvtec_encoder(Dataset):
         if set in ("train", "bg_only"):
             self._length = self.num_images * repeats
         else:
-            self._length = 4
+            # Validation must cover every held-out sample, not a fixed 4-item
+            # prefix (which also made the split look smaller than it was).
+            self._length = self.num_images
         self.random_mask=random_mask
 
 
