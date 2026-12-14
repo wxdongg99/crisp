@@ -12,6 +12,7 @@ import os
 import math
 import torch
 import torch.nn as nn
+import torch.utils.checkpoint as torch_checkpoint
 import numpy as np
 from einops import repeat
 
@@ -109,11 +110,12 @@ def checkpoint(func, inputs, params, flag):
                    explicitly take as arguments.
     :param flag: if False, disable gradient checkpointing.
     """
-    if False: # disabled checkpointing to allow requires_grad = False for main model
-        args = tuple(inputs) + tuple(params)
-        return CheckpointFunction.apply(func, len(inputs), *args)
-    else:
-        return func(*inputs)
+    if flag and torch.is_grad_enabled():
+        # PyTorch native non-reentrant checkpointing.  Parameters are captured
+        # by the closure instead of being appended as dummy inputs; this keeps
+        # frozen base weights and trainable LoRA adapters working together.
+        return torch_checkpoint.checkpoint(func, *inputs, use_reentrant=False)
+    return func(*inputs)
 
 
 class CheckpointFunction(torch.autograd.Function):
