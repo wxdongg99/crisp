@@ -137,6 +137,10 @@ def get_parser(**parser_kwargs):
         default="to_q,to_k,to_v,to_out.0",
         help="Comma-separated attention linear suffixes.")
     parser.add_argument(
+        "--use_sdpa", type=int, default=-1, choices=[-1, 0, 1],
+        help="Use PyTorch scaled_dot_product_attention in CrossAttention; "
+             "-1 keeps the config value.")
+    parser.add_argument(
         "--stage_b_init_from", type=str, default="random",
         choices=["random", "stage_a"],
         help="Initialize Stage-B residual embedding manager randomly or from "
@@ -746,6 +750,9 @@ if __name__ == "__main__":
             if str(config.model.params.get('monitor', '')).endswith('_ema'):
                 config.model.params.monitor = 'val/loss_simple'
                 print('[validation] use_ema=False; monitor=val/loss_simple')
+        _sdpa = int(getattr(opt, "use_sdpa", -1))
+        if _sdpa >= 0:
+            config.model.params.unet_config.params.use_sdpa = bool(_sdpa)
         if opt.actual_resume:
             model = load_model_from_config(config, opt.actual_resume)
         else:

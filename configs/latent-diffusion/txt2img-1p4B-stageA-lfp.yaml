@@ -64,6 +64,7 @@ model:
         transformer_depth: 1
         context_dim: 1280
         use_checkpoint: false
+        use_sdpa: true
         legacy: False
 
     first_stage_config:

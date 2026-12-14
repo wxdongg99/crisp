@@ -455,6 +455,7 @@ class UNetModel(nn.Module):
         num_classes=None,
         use_checkpoint=False,
         use_fp16=False,
+        use_sdpa=False,
         num_heads=-1,
         num_head_channels=-1,
         num_heads_upsample=-1,
@@ -499,6 +500,7 @@ class UNetModel(nn.Module):
         self.conv_resample = conv_resample
         self.num_classes = num_classes
         self.use_checkpoint = use_checkpoint
+        self.use_sdpa = use_sdpa
         self.dtype = th.float16 if use_fp16 else th.float32
         self.num_heads = num_heads
         self.num_head_channels = num_head_channels
@@ -558,7 +560,8 @@ class UNetModel(nn.Module):
                             use_new_attention_order=use_new_attention_order,
                         ) if not use_spatial_transformer else SpatialTransformer(
                             ch, num_heads, dim_head, depth=transformer_depth, context_dim=context_dim,
-                            use_checkpoint=(use_checkpoint and ds <= 2)
+                            use_checkpoint=(use_checkpoint and ds <= 2),
+                            use_sdpa=use_sdpa
                         )  #用的全是Spatial Transformer
                     )
                 self.input_blocks.append(TimestepEmbedSequential(*layers))
@@ -614,7 +617,8 @@ class UNetModel(nn.Module):
                 use_new_attention_order=use_new_attention_order,
             ) if not use_spatial_transformer else SpatialTransformer(
                             ch, num_heads, dim_head, depth=transformer_depth, context_dim=context_dim,
-                            use_checkpoint=(use_checkpoint and ds <= 2)
+                            use_checkpoint=(use_checkpoint and ds <= 2),
+                            use_sdpa=use_sdpa
                         ),
             ResBlock(
                 ch,
@@ -661,7 +665,8 @@ class UNetModel(nn.Module):
                             use_new_attention_order=use_new_attention_order,
                         ) if not use_spatial_transformer else SpatialTransformer(
                             ch, num_heads, dim_head, depth=transformer_depth, context_dim=context_dim,
-                            use_checkpoint=(use_checkpoint and ds <= 2)
+                            use_checkpoint=(use_checkpoint and ds <= 2),
+                            use_sdpa=use_sdpa
                         )
                     )
                 if level and i == num_res_blocks:
