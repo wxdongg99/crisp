@@ -63,7 +63,7 @@ model:
         use_spatial_transformer: true
         transformer_depth: 1
         context_dim: 1280
-        use_checkpoint: true
+        use_checkpoint: false
         legacy: False
 
     first_stage_config:
@@ -126,6 +126,7 @@ lightning:
       target: main.ImageLogger
       params:
         batch_frequency: 500
+        val_batch_frequency: 1000
         max_images: 8
         increase_log_steps: False
 
