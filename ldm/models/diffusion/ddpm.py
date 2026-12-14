@@ -481,6 +481,9 @@ class LatentDiffusion(DDPM):
         self.lora_train_bank='0'
         self.stage0_lora_loaded=False
         self.lfp_cache_enable=True
+        self.stage0_flex_lora=False
+        self.stage0_flex_switch_step=4000
+        self._stage0_flex_tokens=None
         self._lfp_cache={}
         self.num_timesteps_cond = default(num_timesteps_cond, 1)
         self.scale_by_std = scale_by_std
@@ -600,6 +603,18 @@ class LatentDiffusion(DDPM):
     @rank_zero_only
     @torch.no_grad()
     def on_train_batch_start(self, batch, batch_idx, dataloader_idx=0):
+        if bool(getattr(self, "stage0_flex_lora", False)) and self.lora_enabled:
+            tokens_now = self.global_step < int(self.stage0_flex_switch_step)
+            if tokens_now != self._stage0_flex_tokens:
+                for p in self.embedding_manager.bg_token_embeddings.parameters():
+                    p.requires_grad_(tokens_now)
+                for p in self.lora_parameters(bank='0'):
+                    p.requires_grad_(not tokens_now)
+                    p.grad = None
+                self.embedding_manager.bg_token_frozen = not tokens_now
+                self._stage0_flex_tokens = tokens_now
+                print(f"[Stage-0 flex] step={self.global_step} "
+                      f"tokens_train={tokens_now} lora_train={not tokens_now}")
         # only for very first batch
         if self.scale_by_std and self.current_epoch == 0 and self.global_step == 0 and batch_idx == 0 and not self.restarted_from_ckpt:
             assert self.scale_factor == 1., 'rather not use custom rescaling and std-rescaling simultaneously'

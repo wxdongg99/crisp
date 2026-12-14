@@ -129,6 +129,13 @@ def get_parser(**parser_kwargs):
     parser.add_argument("--lora_lr", type=float, default=1e-4,
                         help="Separate learning rate for LoRA parameters.")
     parser.add_argument(
+        "--lora_mode", type=str, default="dual", choices=["single", "dual"],
+        help="Stage-A LoRA bank: single shared bank or dual Stage-0+Stage-A banks.")
+    parser.add_argument(
+        "--stage0_flex_lora", type=int, default=0, choices=[0, 1],
+        help="Stage-0: train bg tokens first, then only LoRA.")
+    parser.add_argument("--stage0_flex_switch_step", type=int, default=4000)
+    parser.add_argument(
         "--lora_init_ckpt", type=str, default="",
         help="Optional LoRA .pt to initialize from, e.g. Stage-0 LoRA for "
              "Stage-A training.")
@@ -780,6 +787,7 @@ if __name__ == "__main__":
         _lora_cfg = config.model.params.get("lora", {}) or {}
         _lora_enable = int(getattr(opt, "lora_enable", 0)) or int(
             bool(_lora_cfg.get("enable", False)))
+        _lora_mode = str(_lora_cfg.get("mode", getattr(opt, "lora_mode", "dual")))
         if _lora_enable:
             _targets = _lora_cfg.get("target_modules")
             if not _targets:
@@ -798,10 +806,19 @@ if __name__ == "__main__":
                     raise FileNotFoundError(
                         f"LoRA init checkpoint not found: {_lora_init}")
                 model.load_lora(_lora_init, bank='0')
-            if stage == 'A':
+            if stage == 'A' and _lora_mode == 'dual':
                 # Stage-A has its own anomaly bank; bank 0 stays frozen.
                 model.enable_stage_a_lora(
                     rank=_rank, alpha=_alpha, dropout=_dropout)
+            elif stage == 'A':
+                model.lora_train_bank = '0'
+                print("[LoRA] single shared bank (Stage-A mode=single)")
+            if stage == '0' and int(getattr(opt, 'stage0_flex_lora', 0)):
+                model.stage0_flex_lora = True
+                model.stage0_flex_switch_step = int(
+                    getattr(opt, 'stage0_flex_switch_step', 4000))
+                model._stage0_flex_tokens = None
+                print(f"[Stage-0 flex] switch_step={model.stage0_flex_switch_step}")
             print("[LoRA] trainable params: "
                   f"{sum(p.numel() for p in model.lora_parameters()):,}")
         if int(getattr(opt, 'bg_token_enable', 0)) and \
