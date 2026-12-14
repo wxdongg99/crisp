@@ -11,31 +11,35 @@ from ..stylegan2.model import EqualLinear
 
 
 class GradualStyleBlock(Module):
-    def __init__(self, in_c, out_c, spatial):
+    def __init__(self, in_c, out_c, spatial, inner_c=None):
         super(GradualStyleBlock, self).__init__()
         self.out_c = out_c
+        self.inner_c = int(inner_c or out_c)
         self.spatial = spatial
         num_pools = int(np.log2(spatial))
         modules = []
-        modules += [Conv2d(in_c, out_c, kernel_size=3, stride=2, padding=1),
+        modules += [Conv2d(in_c, self.inner_c, kernel_size=3, stride=2, padding=1),
                     nn.LeakyReLU()]
         for i in range(num_pools - 1):
             modules += [
-                Conv2d(out_c, out_c, kernel_size=3, stride=2, padding=1),
+                Conv2d(self.inner_c, self.inner_c, kernel_size=3, stride=2, padding=1),
                 nn.LeakyReLU()
             ]
         self.convs = nn.Sequential(*modules)
-        self.linear = EqualLinear(out_c, out_c, lr_mul=1)
+        # Keep four independent heads, but project the 512-d internal
+        # features back to the 1280-d conditioning width.
+        self.linear = EqualLinear(self.inner_c, out_c, lr_mul=1)
 
     def forward(self, x):
         x = self.convs(x)
-        x = x.view(-1, self.out_c)
+        x = x.view(-1, self.inner_c)
         x = self.linear(x)
         return x
 
 
 class GradualStyleEncoder(Module):
-    def __init__(self, num_layers=50, mode='ir', opts=None,text_num=1):
+    def __init__(self, num_layers=50, mode='ir', opts=None, text_num=1,
+                 psp_lite=False, inner_channels=512):
         super(GradualStyleEncoder, self).__init__()
         assert num_layers in [50, 100, 152], 'num_layers should be 50,100, or 152'
         assert mode in ['ir', 'ir_se'], 'mode should be ir or ir_se'
@@ -60,12 +64,13 @@ class GradualStyleEncoder(Module):
         self.coarse_ind = 0
         self.middle_ind = 0
         for i in range(self.style_count):
+            inner = inner_channels if psp_lite else 1280
             if i < self.coarse_ind:
-                style = GradualStyleBlock(512, 1280, 16)
+                style = GradualStyleBlock(512, 1280, 16, inner_c=inner)
             elif i < self.middle_ind:
-                style = GradualStyleBlock(512, 1280, 32)
+                style = GradualStyleBlock(512, 1280, 32, inner_c=inner)
             else:
-                style = GradualStyleBlock(512, 1280, 64)
+                style = GradualStyleBlock(512, 1280, 64, inner_c=inner)
             self.styles.append(style)
         self.latlayer1 = nn.Conv2d(256, 512, kernel_size=1, stride=1, padding=0)
         self.latlayer2 = nn.Conv2d(128, 512, kernel_size=1, stride=1, padding=0)

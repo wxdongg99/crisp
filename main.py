@@ -135,6 +135,9 @@ def get_parser(**parser_kwargs):
         "--stage0_flex_lora", type=int, default=0, choices=[0, 1],
         help="Stage-0: train bg tokens first, then only LoRA.")
     parser.add_argument("--stage0_flex_switch_step", type=int, default=4000)
+    parser.add_argument("--psp_lite", type=int, default=0, choices=[0, 1],
+                        help="Use 512-channel lightweight PSP style heads.")
+    parser.add_argument("--psp_inner_channels", type=int, default=512)
     parser.add_argument(
         "--lora_init_ckpt", type=str, default="",
         help="Optional LoRA .pt to initialize from, e.g. Stage-0 LoRA for "
@@ -779,9 +782,14 @@ if __name__ == "__main__":
         else:
             model = instantiate_from_config(config.model)
         if opt.spatial_encoder_embedding:
-            model.prepare_spatial_encoder(optimze_together=True,data_enhance=opt.data_enhance)
+            model.prepare_spatial_encoder(
+                optimze_together=True, data_enhance=opt.data_enhance,
+                psp_lite=bool(int(getattr(opt, 'psp_lite', 0))),
+                psp_inner_channels=int(getattr(opt, 'psp_inner_channels', 512)))
         elif opt.spatial_encoder:
-            model.prepare_spatial_encoder()
+            model.prepare_spatial_encoder(
+                psp_lite=bool(int(getattr(opt, 'psp_lite', 0))),
+                psp_inner_channels=int(getattr(opt, 'psp_inner_channels', 512)))
 
         stage = str(getattr(opt, 'stage', 'single'))
         _lora_cfg = config.model.params.get("lora", {}) or {}

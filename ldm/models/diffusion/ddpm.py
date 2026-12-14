@@ -536,11 +536,13 @@ class LatentDiffusion(DDPM):
         self.resize256=transforms.Resize((256,256))
         for param in self.embedding_manager.embedding_parameters():
             param.requires_grad = True
-    def prepare_spatial_encoder(self,optimze_together=False,data_enhance=False,l=4):
+    def prepare_spatial_encoder(self, optimze_together=False, data_enhance=False,
+                                l=4, psp_lite=False, psp_inner_channels=512):
         if optimze_together:
             self.spatial_encoder_and_embedding=True
             self.spatial_encoder =True
-        self.embedding_manager.prepare_spatial_encoder(l)
+        self.embedding_manager.prepare_spatial_encoder(
+            l, psp_lite=psp_lite, psp_inner_channels=psp_inner_channels)
         if data_enhance:
             from utils import random_transform
             self.data_enhance=random_transform()

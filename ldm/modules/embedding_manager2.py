@@ -312,10 +312,12 @@ class EmbeddingManager(nn.Module):
             bank.append(tok.to(device=device, dtype=dtype))
         return torch.stack(bank, dim=0)
 
-    def prepare_spatial_encoder(self,text_num=4):
+    def prepare_spatial_encoder(self, text_num=4, psp_lite=False,
+                                psp_inner_channels=512):
         self.spatial_encoder = True
         self.spatial_encoder_model = psp_encoders.GradualStyleEncoder(
-            text_num=text_num).to(
+            text_num=text_num, psp_lite=psp_lite,
+            inner_channels=psp_inner_channels).to(
                 torch.device("cuda" if torch.cuda.is_available() else "cpu"))
 
     def save(self, ckpt_path):

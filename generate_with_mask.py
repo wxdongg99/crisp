@@ -149,6 +149,8 @@ if __name__ == "__main__":
     parser.add_argument(
         "--lora_stage_a_ckpt", type=str, default=None,
         help="Stage-A anomaly LoRA bank; requires --lora_stage0_ckpt.")
+    parser.add_argument("--psp_lite", type=int, default=0, choices=[0, 1])
+    parser.add_argument("--psp_inner_channels", type=int, default=512)
     parser.add_argument("--lora_rank", type=int, default=16)
     parser.add_argument("--lora_alpha", type=float, default=16.0)
     parser.add_argument("--lora_dropout", type=float, default=0.05)
@@ -181,7 +183,9 @@ if __name__ == "__main__":
     device = torch.device("cuda") if torch.cuda.is_available() else torch.device("cpu")
     model = model.to(device)
     sampler = DDIMSampler(model)
-    model.prepare_spatial_encoder(optimze_together=True)
+    model.prepare_spatial_encoder(
+        optimze_together=True, psp_lite=bool(opt.psp_lite),
+        psp_inner_channels=opt.psp_inner_channels)
     _lora0 = opt.lora_stage0_ckpt or opt.lora_ckpt
     if _lora0 or opt.lora_stage_a_ckpt:
         _targets = [x.strip() for x in
