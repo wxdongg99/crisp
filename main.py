@@ -137,6 +137,9 @@ def get_parser(**parser_kwargs):
         default="to_q,to_k,to_v,to_out.0",
         help="Comma-separated attention linear suffixes.")
     parser.add_argument(
+        "--stage0_val_bg_mask", type=int, default=1, choices=[0, 1],
+        help="Stage-0 validation: use inverted background mask (default 1).")
+    parser.add_argument(
         "--use_sdpa", type=int, default=-1, choices=[-1, 0, 1],
         help="Use PyTorch scaled_dot_product_attention in CrossAttention; "
              "-1 keeps the config value.")
@@ -763,14 +766,22 @@ if __name__ == "__main__":
             model.prepare_spatial_encoder()
 
         stage = str(getattr(opt, 'stage', 'single'))
-        if int(getattr(opt, "lora_enable", 0)):
-            targets = [x.strip() for x in
-                       str(opt.lora_target_modules).split(",") if x.strip()]
+        _lora_cfg = config.model.params.get("lora", {}) or {}
+        _lora_enable = int(getattr(opt, "lora_enable", 0)) or int(
+            bool(_lora_cfg.get("enable", False)))
+        if _lora_enable:
+            _targets = _lora_cfg.get("target_modules")
+            if not _targets:
+                _targets = getattr(opt, "lora_target_modules", "to_q,to_k,to_v,to_out.0")
+            targets = [x.strip() for x in str(_targets).split(",") if x.strip()]
+            _rank = int(_lora_cfg.get("rank", getattr(opt, "lora_rank", 16)))
+            _alpha = float(_lora_cfg.get("alpha", getattr(opt, "lora_alpha", 16.0)))
+            _dropout = float(_lora_cfg.get("dropout", getattr(opt, "lora_dropout", 0.05)))
             model.enable_lora(
-                rank=int(opt.lora_rank), alpha=float(opt.lora_alpha),
-                dropout=float(opt.lora_dropout), targets=targets)
-            model.lora_lr = float(opt.lora_lr)
-            _lora_init = str(getattr(opt, "lora_init_ckpt", "") or "")
+                rank=_rank, alpha=_alpha,
+                dropout=_dropout, targets=targets)
+            model.lora_lr = float(_lora_cfg.get("lr", getattr(opt, "lora_lr", 1e-4)))
+            _lora_init = str(_lora_cfg.get("init_ckpt", getattr(opt, "lora_init_ckpt", "")) or "")
             if _lora_init:
                 if not os.path.isfile(_lora_init):
                     raise FileNotFoundError(
@@ -779,8 +790,7 @@ if __name__ == "__main__":
             if stage == 'A':
                 # Stage-A has its own anomaly bank; bank 0 stays frozen.
                 model.enable_stage_a_lora(
-                    rank=int(opt.lora_rank), alpha=float(opt.lora_alpha),
-                    dropout=float(opt.lora_dropout))
+                    rank=_rank, alpha=_alpha, dropout=_dropout)
             print("[LoRA] trainable params: "
                   f"{sum(p.numel() for p in model.lora_parameters()):,}")
         if int(getattr(opt, 'bg_token_enable', 0)) and \
@@ -805,6 +815,7 @@ if __name__ == "__main__":
                       f'from {bg_ckpt}')
         if stage == '0':
             model.training_stage = '0'
+            model.stage0_val_bg_mask = bool(int(opt.stage0_val_bg_mask))
             em = model.embedding_manager
             em.training_stage = '0'
             for p in em.string_to_param_dict.parameters():

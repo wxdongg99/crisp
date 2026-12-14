@@ -125,7 +125,7 @@ class DDPM(pl.LightningModule):
         self.loss_type = loss_type
 
         self.learn_logvar = learn_logvar
-        self.logvar = torch.full(fill_value=logvar_init, size=(self.num_timesteps,),device='cuda')
+        self.logvar = torch.full(fill_value=logvar_init, size=(self.num_timesteps,),device=('cuda' if torch.cuda.is_available() else 'cpu'))
         if self.learn_logvar:
             self.logvar = nn.Parameter(self.logvar, requires_grad=True)
 
@@ -458,6 +458,7 @@ class LatentDiffusion(DDPM):
                  conditioning_key=None,
                  scale_factor=1.0,
                  scale_by_std=False,
+                 lora=None,
                  *args, **kwargs):
         self.data_enhance=None
         self.spatial_encoder=False
@@ -474,6 +475,8 @@ class LatentDiffusion(DDPM):
         self._stage_a_embedding_manager=None
         self._stage_b_gen_cond_a=None
         self.lora_enabled=False
+        self.lora_config=lora
+        self.stage0_val_bg_mask=True
         self.lora_lr=1e-4
         self.lora_train_bank='0'
         self.stage0_lora_loaded=False
@@ -813,6 +816,13 @@ class LatentDiffusion(DDPM):
                     x,tmp_mask=self.data_enhance(x,tmp_mask)
             x=self.resize256(x)
             tmp_mask=self.resize256(tmp_mask)
+            # Stage-0 trains only on background pixels (bg = 1 - defect).
+            # Validation must use the same support, otherwise val/loss is
+            # computed only inside the defect mask.
+            if (str(getattr(self, 'training_stage', '')) == '0'
+                    and not self.training
+                    and bool(getattr(self, 'stage0_val_bg_mask', True))):
+                tmp_mask = 1.0 - tmp_mask
             total_dict['mask'] = tmp_mask
             masked_img = tmp_mask.clone()
             total_dict['mask_cond'] = masked_img

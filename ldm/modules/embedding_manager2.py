@@ -111,7 +111,8 @@ class EmbeddingManager(nn.Module):
                         torch.rand(size=(num_vectors_per_token, token_dim), requires_grad=True))
                 self.string_to_token_dict[placeholder_string] = token
                 self.string_to_param_dict[name] = token_params
-        self.string_to_param_dict=self.string_to_param_dict.cuda()
+        self.string_to_param_dict=self.string_to_param_dict.to(
+            torch.device("cuda" if torch.cuda.is_available() else "cpu"))
 
     def forward(
             self,
@@ -313,7 +314,9 @@ class EmbeddingManager(nn.Module):
 
     def prepare_spatial_encoder(self,text_num=4):
         self.spatial_encoder = True
-        self.spatial_encoder_model = psp_encoders.GradualStyleEncoder(text_num=text_num).cuda()
+        self.spatial_encoder_model = psp_encoders.GradualStyleEncoder(
+            text_num=text_num).to(
+                torch.device("cuda" if torch.cuda.is_available() else "cpu"))
 
     def save(self, ckpt_path):
         save_dict = {
@@ -332,7 +335,8 @@ class EmbeddingManager(nn.Module):
 
         self.string_to_token_dict = ckpt["string_to_token"]
         tmp = ckpt['string_to_param']
-        self.string_to_param_dict = tmp.cuda()
+        self.string_to_param_dict = tmp.to(
+            torch.device("cuda" if torch.cuda.is_available() else "cpu"))
         if 'bg_token_embeddings' in ckpt:
             k_bg = int(ckpt.get('bg_token_k', 0))
             if k_bg > 0 and len(self.bg_token_embeddings) == 0:
