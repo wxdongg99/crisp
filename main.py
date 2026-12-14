@@ -741,7 +741,13 @@ if __name__ == "__main__":
         if opt.init_word:
             config.model.params.personalization_config.params.initializer_words[0] = opt.init_word
         if opt.actual_resume:
-            model = load_model_from_config(config, opt.actual_resume)
+            # Without an EMA model there is no val/loss_simple_ema. Point the
+    # checkpoint monitor at the no-EMA validation scalar instead.
+    if not bool(config.model.params.get('use_ema', True)):
+        if str(config.model.params.get('monitor', '')).endswith('_ema'):
+            config.model.params.monitor = 'val/loss_simple'
+            print('[validation] use_ema=False; monitor=val/loss_simple')
+    model = load_model_from_config(config, opt.actual_resume)
         else:
             model = instantiate_from_config(config.model)
         if opt.spatial_encoder_embedding:

@@ -372,13 +372,18 @@ class DDPM(pl.LightningModule):
     @torch.no_grad()
     def validation_step(self, batch, batch_idx):
         _, loss_dict_no_ema = self.shared_step(batch)
-        with self.ema_scope():
-            _, loss_dict_ema = self.shared_step(batch)
-            loss_dict_ema = {key + '_ema': loss_dict_ema[key] for key in loss_dict_ema}
-        self.log_dict(loss_dict_no_ema, prog_bar=False, logger=True, on_step=False, on_epoch=True)
-        # EMA validation loss is the model-selection metric; show it in the
-        # progress bar so long trainings expose it without opening the CSV.
-        self.log_dict(loss_dict_ema, prog_bar=True, logger=True, on_step=False, on_epoch=True)
+        self.log_dict(loss_dict_no_ema, prog_bar=True, logger=True,
+                      on_step=False, on_epoch=True)
+        # Only run the second forward when an EMA model actually exists.
+        # With use_ema=False the old unconditional ema_scope wasted a full
+        # random-noise forward and logged a meaningless *_ema curve.
+        if self.use_ema:
+            with self.ema_scope():
+                _, loss_dict_ema = self.shared_step(batch)
+                loss_dict_ema = {key + '_ema': loss_dict_ema[key]
+                                 for key in loss_dict_ema}
+            self.log_dict(loss_dict_ema, prog_bar=True, logger=True,
+                          on_step=False, on_epoch=True)
 
     def on_train_batch_end(self, *args, **kwargs):
         if self.use_ema:
@@ -1934,8 +1939,10 @@ class LatentDiffusion(DDPM):
     @rank_zero_only
     def on_save_checkpoint(self, checkpoint):
 
-        if not self.unfreeze_model: # If we are not tuning the model itself, zero-out the checkpoint content to preserve memory.
-            checkpoint.clear()
+        # Keep the full Lightning checkpoint so last.ckpt can restore the
+        # optimizer, scheduler, epoch and global_step exactly. Model-specific
+        # adapter files are still written below for deployment/inference.
+        # (The previous checkpoint.clear() produced an 864-byte empty file.)
         if self.test_dataset:
             sub_dir = 'attn-mask' if self.attention_mask else 'ori'
             save_dir='save_models/%s/%s/%s'%(sub_dir,self.sample_name,self.anomaly_name)
