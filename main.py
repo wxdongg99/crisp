@@ -129,6 +129,10 @@ def get_parser(**parser_kwargs):
     parser.add_argument("--lora_lr", type=float, default=1e-4,
                         help="Separate learning rate for LoRA parameters.")
     parser.add_argument(
+        "--lora_init_ckpt", type=str, default="",
+        help="Optional LoRA .pt to initialize from, e.g. Stage-0 LoRA for "
+             "Stage-A training.")
+    parser.add_argument(
         "--lora_target_modules", type=str,
         default="to_q,to_k,to_v,to_out.0",
         help="Comma-separated attention linear suffixes.")
@@ -752,6 +756,12 @@ if __name__ == "__main__":
                 rank=int(opt.lora_rank), alpha=float(opt.lora_alpha),
                 dropout=float(opt.lora_dropout), targets=targets)
             model.lora_lr = float(opt.lora_lr)
+            _lora_init = str(getattr(opt, "lora_init_ckpt", "") or "")
+            if _lora_init:
+                if not os.path.isfile(_lora_init):
+                    raise FileNotFoundError(
+                        f"LoRA init checkpoint not found: {_lora_init}")
+                model.load_lora(_lora_init)
             print("[LoRA] trainable params: "
                   f"{sum(p.numel() for p in model.lora_parameters()):,}")
         stage = str(getattr(opt, 'stage', 'single'))
