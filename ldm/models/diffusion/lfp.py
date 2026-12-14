@@ -28,21 +28,23 @@ def tbf_resize_mask(mask, target_h, target_w, vae, scale_factor):
         (B, 1, target_h, target_w) binary float tensor on ``mask.device``.
     """
     mask = (mask >= 0.5).float()
+    # Encode the whole mask batch in one VAE call.  The old implementation
+    # called VAE.encode once per mask, even when the batch already contained
+    # four masks.  The per-mask Otsu/fill logic below is unchanged.
+    m_3ch = (mask * 2.0 - 1.0).expand(-1, 3, -1, -1).clone()
+    with torch.no_grad():
+        posterior = vae.encode(m_3ch)
+        z = posterior.mode() * scale_factor
+    z = z.detach().float().cpu().numpy()
+
     results = []
     for b in range(mask.shape[0]):
         m = mask[b:b + 1]
-
         m_bilinear = torch.nn.functional.interpolate(
             m.float(), size=(target_h, target_w),
             mode="bilinear", align_corners=False)
         m_bilinear_np = m_bilinear[0, 0].cpu().numpy()
-
-        # VAE-encode the binary mask as a 3-channel image in [-1, 1].
-        m_3ch = (m * 2.0 - 1.0).expand(-1, 3, -1, -1).clone()
-        with torch.no_grad():
-            posterior = vae.encode(m_3ch)
-            z = posterior.mode() * scale_factor
-        mask_latent = z[0].detach().float().cpu().numpy()
+        mask_latent = z[b]
         lh, lw = mask_latent.shape[1], mask_latent.shape[2]
         n_pixels = lh * lw
 

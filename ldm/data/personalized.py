@@ -167,6 +167,7 @@ class Personalized_mvtec_encoder(Dataset):
                  **kwargs
                  ):
         self.data_enhance=None
+        self.set_tag=str(set)
         if data_enhance:
             self.data_enhance=random_transform()
         self.data_root=mvtec_path
@@ -304,6 +305,9 @@ class Personalized_mvtec_encoder(Dataset):
         example["image"] = image
         example["mask"] = mask
         example["name"]=self.data[idx][2]
+        # Stable per-sample key for the LFP cache.  The split tag prevents
+        # train/validation collisions (their local indices both start at 0).
+        example["data_uid"] = f"{self.set_tag}:{self.data[idx][2]}:{idx}"
         return example
 
 class Personalized_mvtec_mask(Dataset):

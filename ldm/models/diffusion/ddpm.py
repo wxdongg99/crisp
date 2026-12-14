@@ -480,6 +480,7 @@ class LatentDiffusion(DDPM):
         self.lora_lr=1e-4
         self.lora_train_bank='0'
         self.stage0_lora_loaded=False
+        self._lfp_cache={}
         self.num_timesteps_cond = default(num_timesteps_cond, 1)
         self.scale_by_std = scale_by_std
         assert self.num_timesteps_cond <= kwargs['timesteps']
@@ -793,6 +794,9 @@ class LatentDiffusion(DDPM):
         if 'name' in batch:
             name=batch['name']
             total_dict['name']=name
+        if 'data_uid' in batch:
+            total_dict['data_uid']=batch['data_uid']
+        augmented=False
         if "mask" in batch:
             mask = batch["mask"]
         else:
@@ -813,7 +817,9 @@ class LatentDiffusion(DDPM):
 
             if self.data_enhance is not None:
                 if random.random()<0.5:
+                    augmented=True
                     x,tmp_mask=self.data_enhance(x,tmp_mask)
+            total_dict['augmented']=augmented
             x=self.resize256(x)
             tmp_mask=self.resize256(tmp_mask)
             # Stage-0 trains only on background pixels (bg = 1 - defect).
@@ -1223,7 +1229,8 @@ class LatentDiffusion(DDPM):
         loss = self(x, c,**total_dict)
         return loss
 
-    def forward(self, x, c, *args,mask=None,mask_cond=None, name=None,**kwargs):
+    def forward(self, x, c, *args, mask=None, mask_cond=None, name=None,
+                data_uid=None, augmented=False, **kwargs):
         t = torch.randint(0, self.num_timesteps, (x.shape[0],), device=self.device).long()
         if self.model.conditioning_key is not None: #执行
             assert c is not None
@@ -1232,7 +1239,8 @@ class LatentDiffusion(DDPM):
             if self.shorten_cond_schedule:  # TODO: drop this option 不执行
                 tc = self.cond_ids[t].to(self.device)
                 c = self.q_sample(x_start=c, t=tc, noise=torch.randn_like(c.float()))
-        return self.p_losses(x, c, t, *args,mask=mask, **kwargs)
+        return self.p_losses(x, c, t, *args, mask=mask,
+                             lfp_uid=data_uid, augmented=augmented, **kwargs)
 
     def _rescale_annotations(self, bboxes, crop_coordinates):  # TODO: move to dataset
         def rescale_bbox(bbox):
@@ -1365,13 +1373,15 @@ class LatentDiffusion(DDPM):
         kl_prior = normal_kl(mean1=qt_mean, logvar1=qt_log_variance, mean2=0.0, logvar2=0.0)
         return mean_flat(kl_prior) / np.log(2.0)
 
-    def p_losses(self, x_start, cond, t,mask=None, noise=None):
+    def p_losses(self, x_start, cond, t, mask=None, noise=None,
+                 lfp_uid=None, augmented=False):
         noise = default(noise, lambda: torch.randn_like(x_start))
         if mask is not None:
             mask = self._resize_mask_to_latent(
                 mask,
                 target_size=self.model.diffusion_model.image_size,
-                downsample_method=getattr(self, 'mask_pool_type', 'tbf'))
+                downsample_method=getattr(self, 'mask_pool_type', 'tbf'),
+                cache_key=lfp_uid, allow_cache=not augmented)
             #mask=1-mask
         #print(mask,mask.mean())
         #x_start=torch.zeros_like(x_start)*mask+(1-mask)*x_start
@@ -1624,7 +1634,9 @@ class LatentDiffusion(DDPM):
 
         return samples, intermediates
 
-    def _resize_mask_to_latent(self, mask, target_size=None, downsample_method="tbf"):
+    def _resize_mask_to_latent(self, mask, target_size=None,
+                               downsample_method="tbf", cache_key=None,
+                               allow_cache=False):
         """CRISP LFP mask projection (default) with legacy bilinear fallback.
 
         ``downsample_method="tbf"`` (default) is the CRISP LFP
@@ -1645,6 +1657,33 @@ class LatentDiffusion(DDPM):
         if mask.dim() == 3:
             mask = mask.unsqueeze(1)
         original_h, original_w = mask.shape[-2], mask.shape[-1]
+        # Cache only non-randomly-augmented samples.  Augmented masks continue
+        # through the full LFP path so the training distribution is unchanged.
+        if allow_cache and cache_key is not None:
+            keys = cache_key if isinstance(cache_key, (list, tuple)) else [cache_key]
+            if len(keys) == mask.shape[0]:
+                out = torch.empty((mask.shape[0], 1, target_h, target_w),
+                                  device=mask.device, dtype=mask.dtype)
+                miss = []
+                miss_idx = []
+                for i, k in enumerate(keys):
+                    ck = (str(k), int(target_h), int(target_w),
+                          str(downsample_method))
+                    if ck in self._lfp_cache:
+                        out[i:i + 1] = self._lfp_cache[ck].to(
+                            device=mask.device, dtype=mask.dtype)
+                    else:
+                        miss.append(i)
+                        miss_idx.append(ck)
+                if miss:
+                    sub = self._resize_mask_to_latent(
+                        mask[miss], target_size=(target_h, target_w),
+                        downsample_method=downsample_method,
+                        cache_key=None, allow_cache=False)
+                    out[miss] = sub.to(device=mask.device, dtype=mask.dtype)
+                    for j, ck in zip(miss, miss_idx):
+                        self._lfp_cache[ck] = out[j].detach().cpu()
+                return out
         if target_h == original_h and target_w == original_w:
             return (mask >= 0.5).float()
 
