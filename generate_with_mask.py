@@ -142,7 +142,13 @@ if __name__ == "__main__":
         help="Stage-A run root containing checkpoints/ (default: logs path).")
     parser.add_argument(
         "--lora_ckpt", type=str, default=None,
-        help="Optional LoRA state dict (.pt) for Stage-A inference.")
+        help="Legacy single-bank LoRA state dict loaded as bank 0.")
+    parser.add_argument(
+        "--lora_stage0_ckpt", type=str, default=None,
+        help="Frozen Stage-0 background LoRA bank (bank 0).")
+    parser.add_argument(
+        "--lora_stage_a_ckpt", type=str, default=None,
+        help="Stage-A anomaly LoRA bank; requires --lora_stage0_ckpt.")
     parser.add_argument("--lora_rank", type=int, default=16)
     parser.add_argument("--lora_alpha", type=float, default=16.0)
     parser.add_argument("--lora_dropout", type=float, default=0.05)
@@ -176,12 +182,19 @@ if __name__ == "__main__":
     model = model.to(device)
     sampler = DDIMSampler(model)
     model.prepare_spatial_encoder(optimze_together=True)
-    if opt.lora_ckpt:
+    _lora0 = opt.lora_stage0_ckpt or opt.lora_ckpt
+    if _lora0 or opt.lora_stage_a_ckpt:
         _targets = [x.strip() for x in
                     str(opt.lora_target_modules).split(",") if x.strip()]
         model.enable_lora(rank=opt.lora_rank, alpha=opt.lora_alpha,
                           dropout=opt.lora_dropout, targets=_targets)
-        model.load_lora(opt.lora_ckpt)
+        if _lora0:
+            model.load_lora(_lora0, bank='0')
+        if opt.lora_stage_a_ckpt:
+            model.enable_stage_a_lora(rank=opt.lora_rank,
+                                      alpha=opt.lora_alpha,
+                                      dropout=opt.lora_dropout)
+            model.load_lora(opt.lora_stage_a_ckpt, bank='A')
     _ckpt_dir = os.path.join(opt.stage_a_root, "checkpoints")
     if opt.stage_b_root:
         model.enable_stage_b_generation(

@@ -749,6 +749,7 @@ if __name__ == "__main__":
         elif opt.spatial_encoder:
             model.prepare_spatial_encoder()
 
+        stage = str(getattr(opt, 'stage', 'single'))
         if int(getattr(opt, "lora_enable", 0)):
             targets = [x.strip() for x in
                        str(opt.lora_target_modules).split(",") if x.strip()]
@@ -761,10 +762,14 @@ if __name__ == "__main__":
                 if not os.path.isfile(_lora_init):
                     raise FileNotFoundError(
                         f"LoRA init checkpoint not found: {_lora_init}")
-                model.load_lora(_lora_init)
+                model.load_lora(_lora_init, bank='0')
+            if stage == 'A':
+                # Stage-A has its own anomaly bank; bank 0 stays frozen.
+                model.enable_stage_a_lora(
+                    rank=int(opt.lora_rank), alpha=float(opt.lora_alpha),
+                    dropout=float(opt.lora_dropout))
             print("[LoRA] trainable params: "
                   f"{sum(p.numel() for p in model.lora_parameters()):,}")
-        stage = str(getattr(opt, 'stage', 'single'))
         if int(getattr(opt, 'bg_token_enable', 0)) and \
                 model.embedding_manager is not None:
             em = model.embedding_manager

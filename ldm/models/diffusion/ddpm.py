@@ -26,8 +26,9 @@ from ldm.modules.ema import LitEma
 from ldm.modules.distributions.distributions import normal_kl, DiagonalGaussianDistribution
 from ldm.models.autoencoder import VQModelInterface, IdentityFirstStage, AutoencoderKL
 from ldm.modules.diffusionmodules.util import make_beta_schedule, extract_into_tensor, noise_like
-from ldm.modules.lora import (inject_lora, lora_parameters, lora_state_dict,
-                              load_lora_state_dict)
+from ldm.modules.lora import (inject_lora, add_stage_a_adapters,
+                              freeze_lora_bank, lora_parameters,
+                              lora_state_dict, load_lora_state_dict)
 from ldm.models.diffusion.ddim import DDIMSampler
 from ldm.models.diffusion.lfp import tbf_resize_mask
 from ldm.models.diffusion.bprc import bprc_residual_loss
@@ -468,6 +469,7 @@ class LatentDiffusion(DDPM):
         self._stage_b_gen_cond_a=None
         self.lora_enabled=False
         self.lora_lr=1e-4
+        self.lora_train_bank='0' 
         self.num_timesteps_cond = default(num_timesteps_cond, 1)
         self.scale_by_std = scale_by_std
         assert self.num_timesteps_cond <= kwargs['timesteps']
@@ -529,28 +531,44 @@ class LatentDiffusion(DDPM):
             self.data_enhance=random_transform()
     def enable_lora(self, rank=16, alpha=16.0, dropout=0.05,
                     targets=("to_q", "to_k", "to_v", "to_out.0")):
-        """Inject LoRA into attention linears and freeze their base layers."""
+        """Inject the Stage-0/background LoRA bank."""
         if self.lora_enabled:
             return []
         replaced = inject_lora(
             self.model.diffusion_model, rank=rank, alpha=alpha,
             dropout=dropout, targets=targets)
         self.lora_enabled = True
-        print(f"[LoRA] injected {len(replaced)} layers: {replaced}")
+        self.lora_train_bank = '0'
+        print(f"[LoRA-0] injected {len(replaced)} layers")
         return replaced
 
-    def lora_parameters(self):
-        return lora_parameters(self.model.diffusion_model)
+    def enable_stage_a_lora(self, rank=16, alpha=16.0, dropout=0.05):
+        """Add the trainable Stage-A anomaly bank; freeze bank 0."""
+        if not self.lora_enabled:
+            raise RuntimeError("call enable_lora() before enable_stage_a_lora()")
+        added = add_stage_a_adapters(
+            self.model.diffusion_model, rank=rank, alpha=alpha,
+            dropout=dropout)
+        freeze_lora_bank(self.model.diffusion_model, bank='0', freeze=True)
+        self.lora_train_bank = 'A'
+        print(f"[LoRA-A] added {len(added)} anomaly adapters; bank0 frozen")
+        return added
 
-    def save_lora(self, path):
+    def lora_parameters(self, bank=None):
+        bank = self.lora_train_bank if bank is None else bank
+        return lora_parameters(self.model.diffusion_model, bank=bank)
+
+    def save_lora(self, path, bank=None):
         if self.lora_enabled:
-            torch.save(lora_state_dict(self.model.diffusion_model), path)
+            bank = self.lora_train_bank if bank is None else bank
+            torch.save(lora_state_dict(self.model.diffusion_model, bank=bank), path)
 
-    def load_lora(self, path):
-        state = torch.load(path, map_location="cpu")
+    def load_lora(self, path, bank=None):
+        bank = self.lora_train_bank if bank is None else bank
+        state = torch.load(path, map_location='cpu', weights_only=True)
         missing, unexpected = load_lora_state_dict(
             self.model.diffusion_model, state)
-        print(f"[LoRA] loaded {path}; missing={len(missing)} "
+        print(f"[LoRA-{bank}] loaded {path}; missing={len(missing)} "
               f"unexpected={len(unexpected)}")
 
     def prepare_test_dataset(self,sample_name,anomaly_name):
@@ -1933,6 +1951,10 @@ class LatentDiffusion(DDPM):
             self.embedding_manager.save(os.path.join(self.trainer.checkpoint_callback.dirpath, f"embeddings_gs-{self.global_step}.pt"))
             if self.lora_enabled:
                 self.save_lora(os.path.join(self.trainer.checkpoint_callback.dirpath, "lora.pt"))
+                if self.lora_train_bank == 'A':
+                    # Preserve the frozen Stage-0 bank for portable Stage-A inference.
+                    self.save_lora(os.path.join(self.trainer.checkpoint_callback.dirpath, "lora0.pt"), bank='0')
+                    self.save_lora(os.path.join(self.trainer.checkpoint_callback.dirpath, "loraA.pt"), bank='A')
 
     def test(self):
         from torchvision.utils import save_image
