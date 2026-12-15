@@ -109,7 +109,7 @@ if __name__ == "__main__":
     anomaly_name=opt.anomaly_name
     model.embedding_manager.load('logs/mask-checkpoints/%s-%s/checkpoints/embeddings.pt'%(sample_name,anomaly_name))
     device = torch.device("cuda") if torch.cuda.is_available() else torch.device("cpu")
-    model = model.to(device)
+    model = model.to(device).eval()
     sampler = DDIMSampler(model)
     cnt=0
     dataset = Personalized_mvtec_mask(opt.data_root, sample_name, anomaly_name,repeats=10000)
@@ -119,12 +119,14 @@ if __name__ == "__main__":
     with torch.no_grad():
         for i in range(1000):
             for idx, batch in enumerate(dataloader):
-                if cnt>500:
+                if cnt >= 500:
                     exit()
                 with model.ema_scope():
                     images=model.log_images(batch,sample=True,inpaint=False,unconditional_only=True,ddim_steps=100)
                     masks=images['samples_scaled']
                     for idx2,mask in enumerate(masks):
+                        if cnt >= 500:
+                            break
                         mask=mask.mean(0).unsqueeze(0)
                         mask=(mask>0.8).float()
                         flag=check_mask(mask)

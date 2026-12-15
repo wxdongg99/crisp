@@ -26,7 +26,7 @@ from ldm.modules.ema import LitEma
 from ldm.modules.distributions.distributions import normal_kl, DiagonalGaussianDistribution
 from ldm.models.autoencoder import VQModelInterface, IdentityFirstStage, AutoencoderKL
 from ldm.modules.diffusionmodules.util import make_beta_schedule, extract_into_tensor, noise_like
-from ldm.modules.lora import (inject_lora, add_stage_a_adapters,
+from ldm.modules.lora import (LoRALinear, inject_lora, add_stage_a_adapters,
                               freeze_lora_bank, merge_lora_bank0,
                               lora_parameters, lora_state_dict,
                               load_lora_state_dict)
@@ -539,6 +539,22 @@ class LatentDiffusion(DDPM):
         self.resize256=transforms.Resize((256,256))
         for param in self.embedding_manager.embedding_parameters():
             param.requires_grad = True
+
+    def train(self, mode=True):
+        super().train(mode)
+        # The frozen UNet overrides train(), so PyTorch cannot recurse into
+        # adapters installed after the freeze. Only these modules need dropout.
+        if self.lora_enabled:
+            for layer in self.model.modules():
+                if isinstance(layer, LoRALinear):
+                    layer.train(mode)
+        if getattr(self, "_stage_a_embedding_manager", None) is not None:
+            self._stage_a_embedding_manager.eval()
+        psp = getattr(self.embedding_manager, "spatial_encoder_model", None)
+        if psp is not None and not any(p.requires_grad for p in psp.parameters()):
+            psp.eval()
+        return self
+
     def prepare_spatial_encoder(self, optimze_together=False, data_enhance=False,
                                 l=4, psp_lite=False, psp_inner_channels=512):
         if optimze_together:
@@ -557,7 +573,10 @@ class LatentDiffusion(DDPM):
         replaced = inject_lora(
             self.model.diffusion_model, rank=rank, alpha=alpha,
             dropout=dropout, targets=targets)
+        if not replaced:
+            raise ValueError(f"No LoRA targets matched {targets}")
         self.lora_enabled = True
+        self.train(self.training)
         self.lora_train_bank = '0'
         print(f"[LoRA-0] injected {len(replaced)} layers")
         return replaced
@@ -589,12 +608,13 @@ class LatentDiffusion(DDPM):
     def load_lora(self, path, bank=None):
         bank = self.lora_train_bank if bank is None else bank
         state = torch.load(path, map_location='cpu', weights_only=True)
-        missing, unexpected = load_lora_state_dict(
-            self.model.diffusion_model, state)
+        if str(bank) == '0' and any(isinstance(m, LoRALinear) and m.stage0_merged
+                                    for m in self.model.modules()):
+            raise ValueError("Cannot replace a LoRA bank already merged into base weights")
+        load_lora_state_dict(self.model.diffusion_model, state, bank)
         if str(bank).lower() == '0':
             self.stage0_lora_loaded = True
-        print(f"[LoRA-{bank}] loaded {path}; missing={len(missing)} "
-              f"unexpected={len(unexpected)}")
+        print(f"[LoRA-{bank}] loaded {len(state)} tensors from {path}")
 
     def prepare_test_dataset(self,sample_name,anomaly_name):
         self.sample_name = sample_name
@@ -605,7 +625,6 @@ class LatentDiffusion(DDPM):
         ids = torch.round(torch.linspace(0, self.num_timesteps - 1, self.num_timesteps_cond)).long()
         self.cond_ids[:self.num_timesteps_cond] = ids
 
-    @rank_zero_only
     @torch.no_grad()
     def on_train_batch_start(self, batch, batch_idx, dataloader_idx=0):
         if bool(getattr(self, "stage0_flex_lora", False)) and self.lora_enabled:
@@ -613,8 +632,8 @@ class LatentDiffusion(DDPM):
             if tokens_now != self._stage0_flex_tokens:
                 for p in self.embedding_manager.bg_token_embeddings.parameters():
                     p.requires_grad_(tokens_now)
+                freeze_lora_bank(self.model.diffusion_model, bank='0', freeze=tokens_now)
                 for p in self.lora_parameters(bank='0'):
-                    p.requires_grad_(not tokens_now)
                     p.grad = None
                 self.embedding_manager.bg_token_frozen = not tokens_now
                 self._stage0_flex_tokens = tokens_now
@@ -813,10 +832,10 @@ class LatentDiffusion(DDPM):
         total_dict={}
         name=None
         if 'name' in batch:
-            name=batch['name']
+            name=batch['name'][:bs]
             total_dict['name']=name
         if 'data_uid' in batch:
-            total_dict['data_uid']=batch['data_uid']
+            total_dict['data_uid']=batch['data_uid'][:bs]
         augmented=False
         if "mask" in batch:
             mask = batch["mask"]
@@ -829,14 +848,19 @@ class LatentDiffusion(DDPM):
             mask = mask[:bs]
             #mask.requires_grad = False
             mask = mask.to(self.device)
-            mask = mask.squeeze()
+            if mask.ndim == 4 and mask.size(1) == 1:
+                mask = mask.squeeze(1)
+            elif mask.ndim == 4 and mask.size(-1) == 1:
+                mask = mask.squeeze(-1)
+            if mask.ndim != 3 or mask.size(0) != x.size(0):
+                raise ValueError(f"Expected one spatial mask per image, got {mask.shape}")
         masked_img = None
         if self.spatial_encoder_and_embedding:
             tmp_mask = mask.unsqueeze(1).clone()
             tmp_mask[tmp_mask < 0.5] = 0
             tmp_mask[tmp_mask >= 0.5] = 1
 
-            if self.data_enhance is not None:
+            if self.training and self.data_enhance is not None:
                 if random.random()<0.5:
                     augmented=True
                     x,tmp_mask=self.data_enhance(x,tmp_mask)
@@ -849,7 +873,14 @@ class LatentDiffusion(DDPM):
             if (str(getattr(self, 'training_stage', '')) == '0'
                     and not self.training
                     and bool(getattr(self, 'stage0_val_bg_mask', True))):
-                tmp_mask = 1.0 - tmp_mask
+                # Preview callbacks also put training batches in eval mode.
+                # Those masks were already inverted by the bg_only dataset.
+                is_bg = batch.get("mask_is_background")
+                if is_bg is None:
+                    tmp_mask = 1.0 - tmp_mask
+                else:
+                    is_bg = is_bg[:bs].to(device=tmp_mask.device, dtype=torch.bool)
+                    tmp_mask = torch.where(is_bg[:, None, None, None], tmp_mask, 1.0 - tmp_mask)
             total_dict['mask'] = tmp_mask
             masked_img = tmp_mask.clone()
             total_dict['mask_cond'] = masked_img
@@ -870,7 +901,7 @@ class LatentDiffusion(DDPM):
                 cond_key = self.cond_stage_key
             if cond_key != self.first_stage_key:
                 if cond_key in ['caption', 'coordinates_bbox']:
-                    xc = batch[cond_key] #执行这条：xc=['a rendition of the *', 'a close-up photo of the *', 'the photo of a *']
+                    xc = batch[cond_key][:bs]
                 elif cond_key == 'class_label':
                     xc = batch
                 else:
@@ -1142,8 +1173,7 @@ class LatentDiffusion(DDPM):
 
         frozen = copy.deepcopy(self.embedding_manager)
         frozen.load(embed_path)
-        if getattr(frozen, "spatial_encoder_model", None) is not None \
-                and os.path.isfile(spatial_path):
+        if getattr(frozen, "spatial_encoder_model", None) is not None:
             frozen.spatial_encoder_model.load_state_dict(
                 torch.load(spatial_path, map_location="cpu"))
         for p in frozen.parameters():
@@ -1158,7 +1188,8 @@ class LatentDiffusion(DDPM):
                     is not None and os.path.isfile(spatial_path):
                 self.embedding_manager.spatial_encoder_model.load_state_dict(
                     torch.load(spatial_path, map_location="cpu"))
-            for p in self.embedding_manager.parameters():
+            # The embedding manager also references BERT's frozen token table.
+            for p in self.embedding_manager.embedding_parameters():
                 p.requires_grad_(True)
 
         self.stage_b_residual_enabled = True
@@ -1682,6 +1713,7 @@ class LatentDiffusion(DDPM):
         original_h, original_w = mask.shape[-2], mask.shape[-1]
         # Cache only non-randomly-augmented samples.  Augmented masks continue
         # through the full LFP path so the training distribution is unchanged.
+        force_lfp_mask = bool(getattr(self, "force_lfp_mask", False))
         if allow_cache and cache_key is not None:
             keys = cache_key if isinstance(cache_key, (list, tuple)) else [cache_key]
             if len(keys) == mask.shape[0]:
@@ -1691,7 +1723,7 @@ class LatentDiffusion(DDPM):
                 miss_idx = []
                 for i, k in enumerate(keys):
                     ck = (str(k), int(target_h), int(target_w),
-                          str(downsample_method))
+                          str(downsample_method), force_lfp_mask)
                     if ck in self._lfp_cache:
                         out[i:i + 1] = self._lfp_cache[ck].to(
                             device=mask.device, dtype=mask.dtype)
@@ -1713,22 +1745,25 @@ class LatentDiffusion(DDPM):
         # CRISP large-mask fallback: masks covering >20% of pixels use plain
         # bilinear instead of LFP. ``force_lfp_mask`` can override this for
         # tbf, matching CRISP's --force_lfp_mask behaviour.
-        white_ratio = mask.float().mean().item()
-        force_lfp_mask = bool(getattr(self, "force_lfp_mask", False))
-        if white_ratio > 0.2 and not (
-                force_lfp_mask and downsample_method == "tbf"):
+        def bilinear():
             resized = torch.nn.functional.interpolate(
                 mask.float(), size=(target_h, target_w),
                 mode="bilinear", align_corners=False)
             return (resized >= 0.5).float()
 
         if downsample_method == "bilinear":
-            resized = torch.nn.functional.interpolate(
-                mask.float(), size=(target_h, target_w),
-                mode="bilinear", align_corners=False)
-            return (resized >= 0.5).float()
-
+            return bilinear()
         if downsample_method in (None, "tbf"):
+            # Decide per sample: a cache hit or a different batch companion
+            # must never change the projection used for this image.
+            if not force_lfp_mask:
+                small = (mask.float().flatten(1).mean(1) <= 0.2).nonzero().flatten()
+                if small.numel() != mask.shape[0]:
+                    out = bilinear()
+                    if small.numel():
+                        out[small] = tbf_resize_mask(
+                            mask[small], target_h, target_w, self.first_stage_model, self.scale_factor)
+                    return out
             return tbf_resize_mask(
                 mask, target_h, target_w,
                 vae=self.first_stage_model,
@@ -1765,19 +1800,15 @@ class LatentDiffusion(DDPM):
             # force_c_encode=True.  ``xc`` preserves the original caption
             # list needed to encode the two conditioning branches separately.
             text_cond = xc if xc is not None else c
-            cond_b, pos_b = self.get_learned_conditioning(
-                text_cond, x=mask_cond, name=name,
-                embedding_manager=self.embedding_manager)
+            # get_input(force_c_encode=True) already encoded the residual.
             with torch.no_grad():
-                cond_a, _ = self.get_learned_conditioning(
+                cond_a, pos_a = self.get_learned_conditioning(
                     text_cond, x=mask_cond, name=name,
                     embedding_manager=self._stage_a_embedding_manager)
                 cond_uc, _ = self.cond_stage_model.encode(
                     len(c) * [""])
             self._stage_b_gen_cond_a = cond_a
             self._stage_b_gen_cond_uc = cond_uc
-            c = cond_b
-            total_dict['position'] = pos_b
         N = min(x.shape[0], N)
         n_row = min(x.shape[0], n_row)
         log["inputs"] = x
@@ -1855,7 +1886,11 @@ class LatentDiffusion(DDPM):
             b, h, w = z.shape[0], z.shape[2], z.shape[3]
             _inpaint_cfg_kwargs = {}
             _stage_b_mode = getattr(self, 'stage_b_generation_enabled', False)
-            if (not _stage_b_mode) and float(cfg_a) > 1.0:
+            if _stage_b_mode and self.cfg_b == 0:
+                c = self._stage_b_gen_cond_a
+                total_dict["position"] = pos_a
+                _stage_b_mode = False
+            if (not _stage_b_mode) and float(cfg_a) != 1.0:
                 # Stage-A: ordinary DDIM-level CFG.
                 # Pure unconditional branch: bypass the embedding manager
                 # entirely (same as CRISP's cond_stage_model.encode([""])).
@@ -1872,8 +1907,8 @@ class LatentDiffusion(DDPM):
 
                 def _stage_b_apply(x_in, t_in, cond_in, **kw):
                     eps_b = _apply_orig(x_in, t_in, cond_in, **kw)
-                    eps_a = _apply_orig(x_in, t_in, _cond_a, **kw)
-                    eps_uc = _apply_orig(x_in, t_in, _cond_uc, **kw)
+                    eps_a = _apply_orig(x_in, t_in, _cond_a, **dict(kw, embedding_position=pos_a))
+                    eps_uc = _apply_orig(x_in, t_in, _cond_uc, **dict(kw, weight_map=None))
                     return eps_uc + _cfg_a * (eps_a - eps_uc) + _cfg_b * eps_b
 
                 self.apply_model = _stage_b_apply

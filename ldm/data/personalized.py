@@ -289,7 +289,7 @@ class Personalized_mvtec_encoder(Dataset):
             placeholder_string = f"{self.coarse_class_text} {placeholder_string}"
 
         if self.per_image_tokens and np.random.uniform() < self.mixing_prob:
-            text = random.choice(imagenet_dual_templates_small).format(placeholder_string, per_img_token_list[i % self.num_images])
+            text = random.choice(imagenet_dual_templates_small).format(placeholder_string, per_img_token_list[idx])
         else:
             text = random.choice(imagenet_templates_small).format(placeholder_string)
         image=self.data[idx][0]
@@ -303,7 +303,9 @@ class Personalized_mvtec_encoder(Dataset):
         example["name"]=self.data[idx][2]
         # Stable per-sample key for the LFP cache.  The split tag prevents
         # train/validation collisions (their local indices both start at 0).
-        example["data_uid"] = f"{self.set_tag}:{self.data[idx][2]}:{idx}"
+        if not self.random_mask:
+            example["data_uid"] = f"{self.set_tag}:{self.data[idx][2]}:{idx}"
+        example["mask_is_background"] = self.set_tag == "bg_only"
         return example
 
 class Personalized_mvtec_mask(Dataset):

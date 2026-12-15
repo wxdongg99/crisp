@@ -234,9 +234,12 @@ class EmbeddingManager(nn.Module):
                     sorted_cols, sort_idx = torch.sort(placeholder_cols, descending=True)
                     sorted_rows = placeholder_rows[sort_idx]
 
+                    position = torch.zeros(tokenized_text.size(0), 2)
                     for idx in range(len(sorted_rows)):
                         row = sorted_rows[idx]
                         col = sorted_cols[idx]
+                        position[row][0] = col
+                        position[row][1] = col + num_vectors_for_token
                         new_token_row = torch.cat(
                             [tokenized_text[row][:col], placeholder_token.repeat(num_vectors_for_token).to(device),
                              tokenized_text[row][col + 1:]], axis=0)[:n]  # 把*插到77维的text中间

@@ -6,8 +6,7 @@ import numpy as np
 import torch
 from ldm.util import instantiate_from_config
 
-from ldm.models.diffusion.ddim import DDIMSampler
-from torch.utils.data import DataLoader
+from torch.utils.data import DataLoader, Subset
 
 import torchvision
 from torchvision import transforms
@@ -175,16 +174,21 @@ if __name__ == "__main__":
     opt = parser.parse_args()
     if opt.cfg_a is None:
         opt.cfg_a = 3.0
+    if opt.start_index < 0 or opt.num_images <= 0 or opt.batch_size <= 0:
+        parser.error("start_index must be non-negative and counts must be positive")
+    if opt.lora_ckpt and opt.lora_stage0_ckpt:
+        parser.error("Specify only one of --lora_ckpt and --lora_stage0_ckpt")
     setup_seed(opt.seed)
     config = OmegaConf.load("configs/latent-diffusion/txt2img-1p4B-finetune-encoder+embedding.yaml")
     actual_resume = './models/ldm/text2img-large/model.ckpt'
+    if not torch.cuda.is_available():
+        config.model.params.cond_stage_config.params.device = "cpu"
     model = load_model_from_config(config, actual_resume)
     model.force_lfp_mask = bool(opt.force_lfp_mask)
     sample_name=opt.sample_name
     anomaly_name=opt.anomaly_name
     device = torch.device("cuda") if torch.cuda.is_available() else torch.device("cpu")
     model = model.to(device)
-    sampler = DDIMSampler(model)
     model.prepare_spatial_encoder(
         optimze_together=True, psp_lite=bool(opt.psp_lite),
         psp_inner_channels=opt.psp_inner_channels)
@@ -202,6 +206,8 @@ if __name__ == "__main__":
                                       dropout=opt.lora_dropout)
             model.load_lora(opt.lora_stage_a_ckpt, bank='A')
     _ckpt_dir = os.path.join(opt.stage_a_root, "checkpoints")
+    if not os.path.isdir(_ckpt_dir):
+        _ckpt_dir = opt.stage_a_root
     if opt.stage_b_root:
         model.enable_stage_b_generation(
             stage_a_ckpt_root=opt.stage_a_root,
@@ -212,49 +218,48 @@ if __name__ == "__main__":
             model.embedding_manager.spatial_encoder = False
             print("[Stage-B generation] noPSP: residual branch PSP disabled")
     else:
-        ckpt = torch.load(os.path.join(_ckpt_dir, "spatial_encoder.pt"))
+        ckpt = torch.load(os.path.join(_ckpt_dir, "spatial_encoder.pt"), map_location="cpu")
         model.embedding_manager.spatial_encoder_model.load_state_dict(ckpt)
         model.embedding_manager.load(os.path.join(_ckpt_dir, "embeddings.pt"))
+        del ckpt
+    model.eval()
+    # Separate shard random streams. Global indices determine mask/base pairs.
+    if opt.start_index:
+        setup_seed(opt.seed + opt.start_index)
     dataset = Positive_sample_with_generated_mask(
         opt.data_root, sample_name, anomaly_name, repeats=1, size=256,
         set='train', per_image_tokens=False,
         base_image_mode=opt.base_image_mode,
         mask_start_index=opt.start_index)
-    dataloader = DataLoader(dataset, batch_size=opt.batch_size, shuffle=False, drop_last=True)
+    if not len(dataset) or (opt.start_index and opt.num_images > len(dataset)):
+        raise ValueError(f"Not enough masks after index {opt.start_index}: {len(dataset)}")
+    # Preserve cycling for small unsharded pools but never overrun a shard.
+    indices = [i % len(dataset) for i in range(opt.num_images)]
+    dataloader = DataLoader(Subset(dataset, indices), batch_size=opt.batch_size, shuffle=False)
     save_dir = 'generated_dataset/%s/%s%s' % (
         sample_name, anomaly_name, opt.output_suffix)
-    os.makedirs(save_dir,exist_ok=True)
-    os.makedirs(os.path.join(save_dir,'image'), exist_ok=True)
-    os.makedirs(os.path.join(save_dir, 'mask'), exist_ok=True)
-    os.makedirs(os.path.join(save_dir, 'image-mask'), exist_ok=True)
-    os.makedirs(os.path.join(save_dir, 'ori'), exist_ok=True)
-    os.makedirs(os.path.join(save_dir, 'recon'), exist_ok=True)
-    cnt=0
-    with torch.no_grad():
-        for epoch in range(1000):
-            for idx, batch in enumerate(dataloader):
-                if cnt >= opt.num_images:
-                    exit()
-                with model.ema_scope():
-                    mask=batch['mask'].cpu()
-                    ori_images=batch['image'].permute(0,3,1,2)
-                    images=model.log_images(
-                        batch, sample=False, inpaint=True,
-                        unconditional_only=True,
-                        adaptive_mask=opt.adaptive_mask,
-                        downsample_method=opt.downsample_method,
-                        cfg_a=opt.cfg_a)
-                    imgs=images['samples_inpainting'].cpu()
-                    recon_image=images['reconstruction']
-                    for i in range(len(imgs)):
-                        save_image((imgs[i] + 1) / 2, os.path.join(save_dir, 'image', '%d.jpg' % (opt.start_index + cnt)), normalize=False)
-                        save_image((ori_images[i] + 1) / 2, os.path.join(save_dir, 'ori', '%d.jpg' % (opt.start_index + cnt)),
-                                   normalize=False)
-                        save_image((recon_image[i]+1) / 2, os.path.join(save_dir, 'recon', '%d.jpg' % (opt.start_index + cnt)),
-                                   normalize=False)
-                        save_image(mask[i], os.path.join(save_dir, 'mask','%d.jpg' % cnt))
-                        save_image(torch.stack([(imgs[i]+1)/2,mask[i].repeat(3,1,1)],dim=0), os.path.join(save_dir, 'image-mask', '%d.jpg' % (opt.start_index + cnt)))
-                        cnt+=1
+    for part in ("image", "mask", "image-mask", "ori", "recon"):
+        os.makedirs(os.path.join(save_dir, part), exist_ok=True)
+    index = opt.start_index
+    with torch.no_grad(), model.ema_scope():
+        for batch in dataloader:
+            mask = batch['mask'].cpu()
+            ori = batch['image'].permute(0, 3, 1, 2)
+            images = model.log_images(
+                batch, N=len(mask), sample=False, inpaint=True,
+                unconditional_only=True, adaptive_mask=opt.adaptive_mask,
+                downsample_method=opt.downsample_method, cfg_a=opt.cfg_a)
+            generated = (images['samples_inpainting'].cpu() + 1) / 2
+            recon = (images['reconstruction'].cpu() + 1) / 2
+            if len(generated) != len(mask) or len(recon) != len(mask):
+                raise RuntimeError("Generated batch size differs from input")
+            for i in range(len(mask)):
+                views = {"image": generated[i], "mask": mask[i],
+                         "ori": (ori[i] + 1) / 2, "recon": recon[i],
+                         "image-mask": torch.stack([generated[i], mask[i].repeat(3, 1, 1)])}
+                for part, tensor in views.items():
+                    save_image(tensor, os.path.join(save_dir, part, f"{index}.jpg"))
+                index += 1
 
 #python generate_with_mask.py --sample_name=screw --anomaly_name=thread_side --adaptive_mask
 #python generate_with_mask.py --sample_name=wood --anomaly_name=color --adaptive_mask

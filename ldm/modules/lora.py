@@ -154,6 +154,19 @@ def merge_lora_bank0(module):
     return count
 
 
-def load_lora_state_dict(module, state):
-    missing, unexpected = module.load_state_dict(state, strict=False)
-    return missing, unexpected
+def load_lora_state_dict(module, state, bank="0"):
+    """Validate the entire requested bank before modifying any parameter."""
+    if str(bank).lower() not in ("0", "a"):
+        raise ValueError(f"Unknown LoRA bank {bank!r}")
+    expected = {k: p for k, p in module.named_parameters()
+                if k.endswith(_param_names(bank))}
+    if not expected or set(state) != set(expected):
+        raise ValueError(f"LoRA bank {bank} mismatch: expected {len(expected)} tensors, "
+                         f"missing={sorted(expected.keys() - state.keys())[:3]}, "
+                         f"unexpected={sorted(state.keys() - expected.keys())[:3]}")
+    for name, param in expected.items():
+        if state[name].shape != param.shape:
+            raise ValueError(f"Wrong LoRA shape for {name}: {state[name].shape} vs {param.shape}")
+    with torch.no_grad():
+        for name, param in expected.items():
+            param.copy_(state[name])

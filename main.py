@@ -659,12 +659,16 @@ class CUDACallback(Callback):
 
     def on_train_epoch_start(self, trainer, pl_module):
         # Reset the memory use counter
+        if pl_module.device.type != "cuda":
+            return
         gpu = self._gpu(trainer)
         torch.cuda.reset_peak_memory_stats(gpu)
         torch.cuda.synchronize(gpu)
         self.start_time = time.time()
 
     def on_train_epoch_end(self, trainer, pl_module):
+        if pl_module.device.type != "cuda":
+            return
         gpu = self._gpu(trainer)
         torch.cuda.synchronize(gpu)
         max_memory = torch.cuda.max_memory_allocated(gpu) / 2 ** 20
@@ -695,6 +699,20 @@ class ModeSwapCallback(Callback):
         if trainer.global_step > self.swap_step and self.is_frozen:
             self.is_frozen = False
             trainer.optimizers = [pl_module.configure_opt_model()]
+
+
+@torch.no_grad()
+def load_background_bank(manager, path):
+    """Check all required classes and shapes before freezing Stage-A tokens."""
+    saved = torch.load(path, map_location="cpu", weights_only=False)
+    tokens = saved.get("bg_token_embeddings", {})
+    expected = manager.bg_token_embeddings
+    for key, param in expected.items():
+        if key not in tokens or tokens[key].shape != param.shape:
+            raise ValueError(f"Missing or incompatible background tokens for {key} in {path}")
+    for key, param in expected.items():
+        param.copy_(tokens[key])
+    print(f"[BgTokenTI] loaded {len(expected)} classes from {path}")
 
 
 def configure_run(opt, now):
@@ -843,19 +861,13 @@ if __name__ == "__main__":
                 k_bg=int(getattr(opt, 'bg_token_k', 4)),
                 init_word='background')
             bg_ckpt = str(getattr(opt, 'bg_token_ckpt', '') or '')
-            if bg_ckpt and os.path.isfile(bg_ckpt):
-                ckpt = torch.load(bg_ckpt, map_location='cpu',
-                                  weights_only=False)
-                loaded = 0
-                for k, v in ckpt.get('bg_token_embeddings', {}).items():
-                    if k in em.bg_token_embeddings:
-                        cur = em.bg_token_embeddings[k]
-                        cur.data.copy_(v.to(device=cur.device, dtype=cur.dtype))
-                        loaded += 1
-                print(f'[BgTokenTI] loaded {loaded}/'
-                      f'{len(ckpt.get("bg_token_embeddings", {}))} '
-                      f'from {bg_ckpt}')
+            if bg_ckpt:
+                load_background_bank(em, bg_ckpt)
+            elif stage == 'A' and not opt.resume_from_checkpoint:
+                raise ValueError("Stage-A requires --bg_token_ckpt or a full training checkpoint")
         if stage == '0':
+            if not opt.bg_token_enable:
+                raise ValueError("Stage-0 requires --bg_token_enable 1")
             model.training_stage = '0'
             model.stage0_val_bg_mask = bool(int(opt.stage0_val_bg_mask))
             em = model.embedding_manager
@@ -906,8 +918,8 @@ if __name__ == "__main__":
         # Training mask projection (LFP by default).
         model.mask_pool_type = str(getattr(opt, 'mask_pool_type', 'tbf'))
         model.lfp_cache_enable = bool(int(getattr(opt, 'lfp_cache_enable', 1)))
-        if int(getattr(opt, 'bg_token_freeze', 0)) and \
-                model.embedding_manager is not None:
+        if opt.bg_token_freeze and model.embedding_manager is not None and not (
+                stage == '0' and model.stage0_flex_lora):
             model.embedding_manager.freeze_bg_token_embeddings(True)
         if opt.test_dataset:
             model.prepare_test_dataset(opt.sample_name,opt.anomaly_name)
@@ -1057,7 +1069,7 @@ if __name__ == "__main__":
         if opt.spatial_encoder_embedding:
             config.data.params.train.params.mvtec_path = opt.mvtec_path
             config.data.params.train.target = 'ldm.data.personalized.Personalized_mvtec_encoder'
-            config.data.params.train.params.data_enhance=True
+            config.data.params.train.params.data_enhance=opt.data_enhance
             if opt.random_mask:
                 config.data.params.train.params.random_mask = True
             config.data.params.validation.params.mvtec_path = opt.mvtec_path

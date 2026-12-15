@@ -20,9 +20,8 @@ class DDIMSampler(object):
         self.resize_256=transforms.Resize([256,256])
 
     def register_buffer(self, name, attr):
-        if type(attr) == torch.Tensor:
-            if attr.device != torch.device("cuda"):
-                attr = attr.to(torch.device("cuda"))
+        if isinstance(attr, torch.Tensor):
+            attr = attr.to(self.model.device)
         setattr(self, name, attr)
 
     def make_schedule(self, ddim_num_steps, ddim_discretize="uniform", ddim_eta=0., verbose=True):
@@ -265,7 +264,14 @@ class DDIMSampler(object):
             x_in = torch.cat([x] * 2)
             t_in = torch.cat([t] * 2)
             c_in = torch.cat([unconditional_conditioning, c])
-            e_t_uncond, e_t = self.model.apply_model(x_in, t_in, c_in,mask=mask).chunk(2)
+            if weight_map is not None:
+                # Apply adaptive weighting only to the conditional half.
+                weight_map = torch.cat([torch.ones_like(weight_map), weight_map])
+                pos = kwargs.get("embedding_position")
+                if pos is not None:
+                    kwargs["embedding_position"] = torch.cat([pos, pos])
+            e_t_uncond, e_t = self.model.apply_model(
+                x_in, t_in, c_in, mask=mask, weight_map=weight_map, **kwargs).chunk(2)
             e_t = e_t_uncond + unconditional_guidance_scale * (e_t - e_t_uncond)
 
         if score_corrector is not None:
