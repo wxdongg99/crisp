@@ -362,7 +362,8 @@ class DDPM(pl.LightningModule):
         loss, loss_dict = self.shared_step(batch)
 
         self.log_dict(loss_dict, prog_bar=True,
-                      logger=True, on_step=True, on_epoch=True)
+                      logger=True, on_step=True, on_epoch=True,
+                      batch_size=len(batch[self.first_stage_key]))
 
         self.log("global_step", self.global_step,
                  prog_bar=True, logger=True, on_step=True, on_epoch=False)
@@ -375,9 +376,12 @@ class DDPM(pl.LightningModule):
 
     @torch.no_grad()
     def validation_step(self, batch, batch_idx):
+        # Lightning 1.5 can infer the character count of the first caption
+        # as the batch size. Epoch reductions must weight images, not text.
+        batch_size = len(batch[self.first_stage_key])
         _, loss_dict_no_ema = self.shared_step(batch)
         self.log_dict(loss_dict_no_ema, prog_bar=True, logger=True,
-                      on_step=False, on_epoch=True)
+                      on_step=False, on_epoch=True, batch_size=batch_size)
         # Only run the second forward when an EMA model actually exists.
         # With use_ema=False the old unconditional ema_scope wasted a full
         # random-noise forward and logged a meaningless *_ema curve.
@@ -387,7 +391,7 @@ class DDPM(pl.LightningModule):
                 loss_dict_ema = {key + '_ema': loss_dict_ema[key]
                                  for key in loss_dict_ema}
             self.log_dict(loss_dict_ema, prog_bar=True, logger=True,
-                          on_step=False, on_epoch=True)
+                          on_step=False, on_epoch=True, batch_size=batch_size)
 
     def on_train_batch_end(self, *args, **kwargs):
         if self.use_ema:
@@ -720,6 +724,28 @@ class LatentDiffusion(DDPM):
         else:
             raise NotImplementedError(f"encoder_posterior of type '{type(encoder_posterior)}' not yet implemented")
         return self.scale_factor * z
+
+    def on_load_checkpoint(self, checkpoint):
+        getattr(self, "_lfp_cache", {}).clear()
+        if not self.lora_enabled:
+            return
+        merged = checkpoint.get("crisp_merged_lora0")
+        if merged is None:
+            # Legacy Dual runs relied on the original --lora_init_ckpt to
+            # reconstruct the merge flags. A random zero bank needs no merge.
+            if self.lora_train_bank == "A" and not self.stage0_lora_loaded:
+                for key, value in checkpoint["state_dict"].items():
+                    if key.endswith(".lora_B") and torch.count_nonzero(value):
+                        raise ValueError("Legacy Dual checkpoint has a trained bank 0. "
+                                         "Supply the original --lora_init_ckpt to resume.")
+            return
+        layers = {name: m for name, m in self.named_modules() if isinstance(m, LoRALinear)}
+        merged = set(merged)
+        if not merged.issubset(layers):
+            raise ValueError("Merged LoRA layers differ from the checkpoint")
+        for name, layer in layers.items():
+            # The saved base weights already include delta0 for these layers.
+            layer.stage0_merged = name in merged
 
     def get_learned_conditioning(self, c,x=None,name=None,embedding_manager=None):
         position=None
@@ -2052,7 +2078,11 @@ class LatentDiffusion(DDPM):
 
     @rank_zero_only
     def on_save_checkpoint(self, checkpoint):
-
+        if self.lora_enabled:
+            checkpoint["crisp_merged_lora0"] = [
+                name for name, layer in self.named_modules()
+                if isinstance(layer, LoRALinear) and layer.stage0_merged
+            ]
         # Keep the full Lightning checkpoint so last.ckpt can restore the
         # optimizer, scheduler, epoch and global_step exactly. Model-specific
         # adapter files are still written below for deployment/inference.

@@ -293,3 +293,28 @@ class SamplerIntegrationTests(unittest.TestCase):
         noise = torch.zeros_like(x)
         loss, _ = net.p_losses(x, None, t, mask=mask, noise=noise)
         self.assertAlmostEqual(loss.item(), (pred[:, :3, 0, 0].square().sum()/48).item(), places=6)
+
+
+class AdapterResumeTests(unittest.TestCase):
+    def test_resume_preserves_already_merged_base_without_double_add(self):
+        from ldm.modules.lora import merge_lora_bank0
+        net = model()
+        net.enable_lora(rank=2)
+        with torch.no_grad():
+            net.model.diffusion_model.to_q.lora_B.fill_(0.5)
+        net.enable_stage_a_lora(rank=2)
+        merge_lora_bank0(net.model.diffusion_model)
+        net.eval()
+        x = torch.randn(5,4)
+        expected = net.model.diffusion_model.to_q(x)
+        ckpt = {"state_dict": net.state_dict()}
+        with tempfile.TemporaryDirectory() as tmp:
+            net.trainer = SimpleNamespace(checkpoint_callback=SimpleNamespace(dirpath=os.path.join(tmp,"unused")))
+            net.on_save_checkpoint(ckpt)
+        resumed = model()
+        resumed.enable_lora(rank=2)
+        resumed.enable_stage_a_lora(rank=2)
+        resumed.on_load_checkpoint(ckpt)
+        resumed.load_state_dict(ckpt["state_dict"], strict=True)
+        resumed.eval()
+        torch.testing.assert_close(resumed.model.diffusion_model.to_q(x), expected)

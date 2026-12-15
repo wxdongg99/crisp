@@ -20,7 +20,7 @@ def _pil_resample(name):
 from .dataset_paths import (
     anomaly_slice,
     list_image_files,
-    list_image_files_recursive,
+    normal_image_paths,
     normalize_gt_mask_array,
     pair_image_mask_files,
     parse_name_anomaly_file,
@@ -225,19 +225,10 @@ class Personalized_mvtec_encoder(Dataset):
                 cls_key = sample_name + '+' + anomaly_name
                 good_dir = os.path.join(
                     self.data_root, sample_name, 'train', 'good')
-                # ZJU stores all normal training images in train/good/all.
-                all_dir = os.path.join(good_dir, 'all')
-                per_class_dir = os.path.join(good_dir, anomaly_name)
-                if os.path.isdir(all_dir):
-                    good_dir = all_dir
-                elif os.path.isdir(per_class_dir):
-                    good_dir = per_class_dir
                 if not os.path.isdir(good_dir):
                     print(f'[BgOnly] WARN: missing normal dir {good_dir}')
                     continue
-                good_files = list_image_files(good_dir)
-                for fname in good_files:
-                    path = os.path.join(good_dir, fname)
+                for path in normal_image_paths(good_dir, anomaly_name):
                     self.img_files.append(path)
                     if path not in normal_images:
                         with Image.open(path) as source:
@@ -415,11 +406,9 @@ class Positive_sample_with_generated_mask(Dataset):
         self.mask_root='./generated_mask'
         self.img_path=os.path.join(self.data_root,sample_name,'train','good')
         self.mask_path=os.path.join(self.mask_root,sample_name,anomaly_name)
-        img_files=list_image_files(self.img_path)
-        if img_files:
-            img_files=[os.path.join(self.img_path, f) for f in img_files]
-        else:
-            img_files=list_image_files_recursive(self.img_path)
+        img_files = normal_image_paths(self.img_path, anomaly_name)
+        if not img_files:
+            raise ValueError(f"No normal images in {self.img_path} for {anomaly_name}")
         mask_files=[
             os.path.join(self.mask_path, f)
             for f in list_image_files(self.mask_path)

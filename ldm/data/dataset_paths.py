@@ -97,6 +97,15 @@ def list_image_files_recursive(dir_path: str):
     return files
 
 
+def normal_image_paths(good_dir, anomaly_name):
+    """Use the same normal pool for background training and generation."""
+    for subdir in ("all", anomaly_name):
+        folder = os.path.join(good_dir, subdir)
+        if os.path.isdir(folder):
+            return list_image_files_recursive(folder)
+    return [os.path.join(good_dir, name) for name in list_image_files(good_dir)]
+
+
 def pair_image_mask_files(img_dir: str, mask_dir: str):
     """Pair images and masks by stem, never by independent list index.
 

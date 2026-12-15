@@ -76,3 +76,15 @@ class TrainingSplitTest(unittest.TestCase):
                     p.unlink()
         self.assertEqual(len(Personalized_mvtec_mask(".", "fabric", "a")), 0)
         self.assertEqual(len(Personalized_mvtec_mask(".", "fabric", "a", set="val")), 1)
+
+    def test_generation_uses_only_the_stage_zero_normal_pool(self):
+        from ldm.data.personalized import Positive_sample_with_generated_mask
+        folder = Path("fabric/train/good/a")
+        folder.mkdir()
+        Image.new("L", (8, 8), 120).save(folder / "duplicate.png")
+        masks = Path("generated_mask/fabric/a")
+        masks.mkdir(parents=True)
+        Image.new("L", (8, 8), 255).save(masks / "0.png")
+        data = Positive_sample_with_generated_mask(".", "fabric", "a", size=8)
+        self.assertEqual([Path(p).name for p in data.img_files], ["shared.png"])
+        self.assertAlmostEqual(float(data[0]["image"].mean()), 50/127.5-1, places=5)
