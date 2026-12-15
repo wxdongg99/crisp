@@ -156,13 +156,19 @@ def get_parser(**parser_kwargs):
     parser.add_argument(
         "--lfp_cache_enable", type=int, default=1, choices=[0, 1],
         help="Cache LFP projections for unaugmented samples (default 1).")
+    parser.add_argument("--fused_adam", type=int, choices=[0, 1], default=None,
+                        help="Use fused Adam for joint embedding/PSP training (torch 2).")
+    parser.add_argument("--cache_image_posterior", type=int, choices=[0, 1], default=None,
+                        help="Cache frozen VAE moments for unaugmented paired images.")
+    parser.add_argument("--vae_encode_fp32", type=int, choices=[0, 1], default=None,
+                        help="Keep RGB and LFP mask VAE encoding in FP32 during AMP.")
     parser.add_argument(
         "--stage0_val_bg_mask", type=int, default=1, choices=[0, 1],
         help="Stage-0 validation: use inverted background mask (default 1).")
     parser.add_argument(
-        "--use_sdpa", type=int, default=-1, choices=[-1, 0, 1],
-        help="Use PyTorch scaled_dot_product_attention in CrossAttention; "
-             "-1 keeps the config value.")
+        "--use_sdpa", type=int, default=-1, choices=[-1, 0, 1, 2],
+        help="Attention layout: -1 keeps config, 0 einsum, 1 legacy SDPA, "
+             "2 four-dimensional SDPA (torch >= 2). Adaptive weights use einsum.")
     parser.add_argument(
         "--stage_b_init_from", type=str, default="random",
         choices=["random", "stage_a"],
@@ -798,7 +804,10 @@ if __name__ == "__main__":
             config.model.params.personalization_config.params.initializer_words[0] = opt.init_word
         _sdpa = int(getattr(opt, "use_sdpa", -1))
         if _sdpa >= 0:
-            config.model.params.unet_config.params.use_sdpa = bool(_sdpa)
+            config.model.params.unet_config.params.use_sdpa = _sdpa
+        for key in ("fused_adam", "cache_image_posterior", "vae_encode_fp32"):
+            if getattr(opt, key) is not None:
+                config.model.params[key] = bool(getattr(opt, key))
         if opt.actual_resume:
             model = load_model_from_config(config, opt.actual_resume)
         else:

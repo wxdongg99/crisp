@@ -159,7 +159,7 @@ class CrossAttention(nn.Module):
 
         self.scale = dim_head ** -0.5
         self.heads = heads
-        self.use_sdpa = bool(use_sdpa)
+        self.use_sdpa = use_sdpa
 
         self.to_q = nn.Linear(query_dim, inner_dim, bias=False)
         self.to_k = nn.Linear(context_dim, inner_dim, bias=False)
@@ -177,6 +177,14 @@ class CrossAttention(nn.Module):
         context = default(context, x)  #k*c->k*dim   (W*H)*c W*H=k
         k = self.to_k(context)
         v = self.to_v(context)
+        # Mode 2 keeps B,H,N,D for fused kernels. The spatial mask belongs
+        # to the loss. Only weight_map modifies the attention logits here.
+        if self.use_sdpa == 2 and weight_map is None:
+            def heads(a):
+                return a.reshape(a.size(0), a.size(1), h, -1).transpose(1, 2)
+            out = F.scaled_dot_product_attention(heads(q), heads(k), heads(v), dropout_p=0.)
+            return self.to_out(out.transpose(1, 2).reshape(x.size(0), x.size(1), -1))
+
         q, k, v = map(lambda t: rearrange(t, 'b n (h d) -> (b h) n d', h=h), (q, k, v))
 
         # Memory-efficient fused attention when no custom weight map is used.
@@ -252,7 +260,7 @@ class SpatialTransformer(nn.Module):
                                  stride=1,
                                  padding=0)
         self.use_checkpoint = bool(use_checkpoint)
-        self.use_sdpa = bool(use_sdpa)
+        self.use_sdpa = use_sdpa
 
         self.transformer_blocks = nn.ModuleList(
             [BasicTransformerBlock(inner_dim, n_heads, d_head, dropout=dropout,

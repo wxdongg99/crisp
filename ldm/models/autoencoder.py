@@ -322,6 +322,14 @@ class AutoencoderKL(pl.LightningModule):
         print(f"Restored from {path}")
 
     def encode(self, x):
+        # The same frozen encoder is used for RGB and LFP masks. Rounding
+        # the latter before Otsu thresholding can change the loss support.
+        if getattr(self, "force_fp32_encode", False):
+            with torch.autocast(device_type=x.device.type, enabled=False):
+                return self._posterior(x.float())
+        return self._posterior(x)
+
+    def _posterior(self, x):
         h = self.encoder(x)
         moments = self.quant_conv(h)
         posterior = DiagonalGaussianDistribution(moments)

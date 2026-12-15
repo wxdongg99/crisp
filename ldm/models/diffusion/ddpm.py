@@ -40,6 +40,14 @@ __conditioning_keys__ = {'concat': 'c_concat',
                          'adm': 'y'}
 
 
+def _resume_adam_backend(optimizer, state):
+    # Adam restores param-group options from disk. Set this before loading
+    # so PyTorch also moves the step tensors onto the parameters' device.
+    fused = optimizer.defaults.get("fused")
+    groups = [dict(g, fused=fused, foreach=None) for g in state["param_groups"]]
+    return dict(state, param_groups=groups)
+
+
 def disabled_train(self, mode=True):
     """Overwrite model.train with this function to make sure train/eval mode
     does not change anymore."""
@@ -466,6 +474,9 @@ class LatentDiffusion(DDPM):
                  scale_factor=1.0,
                  scale_by_std=False,
                  lora=None,
+                 fused_adam=False,
+                 cache_image_posterior=False,
+                 vae_encode_fp32=False,
                  *args, **kwargs):
         self.data_enhance=None
         self.spatial_encoder=False
@@ -492,6 +503,9 @@ class LatentDiffusion(DDPM):
         self.stage0_flex_switch_step=4000
         self._stage0_flex_tokens=None
         self._lfp_cache={}
+        self.fused_adam = fused_adam
+        self.cache_image_posterior = cache_image_posterior
+        self._image_posteriors = {}
         self.num_timesteps_cond = default(num_timesteps_cond, 1)
         self.scale_by_std = scale_by_std
         assert self.num_timesteps_cond <= kwargs['timesteps']
@@ -516,6 +530,7 @@ class LatentDiffusion(DDPM):
         else:
             self.register_buffer('scale_factor', torch.tensor(scale_factor))
         self.instantiate_first_stage(first_stage_config)
+        self.first_stage_model.force_fp32_encode = vae_encode_fp32
         self.instantiate_cond_stage(cond_stage_config)
 
         self.cond_stage_forward = cond_stage_forward
@@ -725,7 +740,30 @@ class LatentDiffusion(DDPM):
             raise NotImplementedError(f"encoder_posterior of type '{type(encoder_posterior)}' not yet implemented")
         return self.scale_factor * z
 
+    def _image_posterior(self, x, uids, augmented):
+        # Cache only the frozen VAE's deterministic moments. The caller still
+        # samples one fresh latent for every image on every training step.
+        if (not self.cache_image_posterior or augmented or not uids
+                or len(uids) != len(x) or self.first_stage_model.training):
+            return self.encode_first_stage(x)
+        amp = None
+        if torch.is_autocast_enabled() and not self.first_stage_model.force_fp32_encode:
+            amp = (torch.get_autocast_dtype("cuda") if hasattr(torch, "get_autocast_dtype")
+                   else torch.get_autocast_gpu_dtype())
+        keys = [(uid, x.device, x.dtype, amp, x.shape[1:]) for uid in uids]
+        cache = self._image_posteriors
+        if all(k in cache for k in keys):
+            return DiagonalGaussianDistribution(torch.cat([cache[k] for k in keys]))
+        posterior = self.encode_first_stage(x)
+        if isinstance(posterior, DiagonalGaussianDistribution) and not posterior.deterministic:
+            # Bound the device cache (8 MiB for 256 FP32 8x32x32 moments).
+            for key, moments in zip(keys, posterior.parameters.split(1)):
+                if key not in cache and len(cache) < 256:
+                    cache[key] = moments.detach().clone()
+        return posterior
+
     def on_load_checkpoint(self, checkpoint):
+        getattr(self, "_image_posteriors", {}).clear()
         getattr(self, "_lfp_cache", {}).clear()
         if not self.lora_enabled:
             return
@@ -918,7 +956,7 @@ class LatentDiffusion(DDPM):
             tmp_mask[tmp_mask >= 0.5] = 1
             total_dict['mask'] = tmp_mask
             # masked_img = tmp_mask
-        encoder_posterior = self.encode_first_stage(x)
+        encoder_posterior = self._image_posterior(x, total_dict.get("data_uid"), augmented)
         z = self.get_first_stage_encoding(encoder_posterior).detach()
 
             #masked_img=(x+1)/2*tmp_mask+torch.zeros_like(x)*(1-tmp_mask)
@@ -2005,9 +2043,11 @@ class LatentDiffusion(DDPM):
                 groups = [{"params": params, "lr": lr},
                           {"params": self.lora_parameters(),
                            "lr": float(getattr(self, "lora_lr", 1e-4))}]
-                opt = torch.optim.Adam(groups)
-            else:
-                opt = torch.optim.Adam(params,lr=lr)
+                params = groups
+            options = {"fused": True} if self.fused_adam else {}
+            opt = torch.optim.Adam(params, lr=lr, **options)
+            if hasattr(opt, "register_load_state_dict_pre_hook"):
+                opt.register_load_state_dict_pre_hook(_resume_adam_backend)
             return opt
         if self.spatial_encoder:
             params=list(self.embedding_manager.spatial_encoder_model.parameters())
