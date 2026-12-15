@@ -409,6 +409,7 @@ class Positive_sample_with_generated_mask(Dataset):
                  coarse_class_text=None,
                  random_mask=False,
                  base_image_mode="rotate",
+                 mask_start_index=0,
                  **kwargs
                  ):
         if base_image_mode not in ("rotate", "random"):
@@ -432,6 +433,9 @@ class Positive_sample_with_generated_mask(Dataset):
         ]
         self.img_files=img_files
         self.mask_files=mask_files
+        self.mask_start_index = int(mask_start_index or 0)
+        if self.mask_start_index:
+            self.mask_files = self.mask_files[self.mask_start_index:]
         self.num_images = len(self.mask_files)
         self._length = self.num_images
 
@@ -483,7 +487,8 @@ class Positive_sample_with_generated_mask(Dataset):
                 random.randint(0, len(self.img_files) - 1)]
         else:
             # Uniformly cycle through normal base images (default).
-            target_filename = self.img_files[idx % len(self.img_files)]
+            target_filename = self.img_files[
+                (idx + self.mask_start_index) % len(self.img_files)]
         image = Image.open(target_filename)
         mask = Image.open(source_filename).convert("L")
         if not image.mode == "RGB":

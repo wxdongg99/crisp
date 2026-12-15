@@ -165,6 +165,8 @@ if __name__ == "__main__":
     parser.add_argument(
         "--output_suffix", type=str, default="",
         help="Suffix appended to generated_dataset/<sample>/<anomaly>.")
+    parser.add_argument("--start_index", type=int, default=0,
+                        help="First ZJU mask index for sharded generation.")
     parser.add_argument(
         "--seed", type=int, default=42,
         help="Random seed for reproducible base/mask/noise selection.")
@@ -216,7 +218,8 @@ if __name__ == "__main__":
     dataset = Positive_sample_with_generated_mask(
         opt.data_root, sample_name, anomaly_name, repeats=1, size=256,
         set='train', per_image_tokens=False,
-        base_image_mode=opt.base_image_mode)
+        base_image_mode=opt.base_image_mode,
+        mask_start_index=opt.start_index)
     dataloader = DataLoader(dataset, batch_size=opt.batch_size, shuffle=False, drop_last=True)
     save_dir = 'generated_dataset/%s/%s%s' % (
         sample_name, anomaly_name, opt.output_suffix)
@@ -244,13 +247,13 @@ if __name__ == "__main__":
                     imgs=images['samples_inpainting'].cpu()
                     recon_image=images['reconstruction']
                     for i in range(len(imgs)):
-                        save_image((imgs[i] + 1) / 2, os.path.join(save_dir, 'image', '%d.jpg' % cnt), normalize=False)
-                        save_image((ori_images[i] + 1) / 2, os.path.join(save_dir, 'ori', '%d.jpg' % cnt),
+                        save_image((imgs[i] + 1) / 2, os.path.join(save_dir, 'image', '%d.jpg' % (opt.start_index + cnt)), normalize=False)
+                        save_image((ori_images[i] + 1) / 2, os.path.join(save_dir, 'ori', '%d.jpg' % (opt.start_index + cnt)),
                                    normalize=False)
-                        save_image((recon_image[i]+1) / 2, os.path.join(save_dir, 'recon', '%d.jpg' % cnt),
+                        save_image((recon_image[i]+1) / 2, os.path.join(save_dir, 'recon', '%d.jpg' % (opt.start_index + cnt)),
                                    normalize=False)
                         save_image(mask[i], os.path.join(save_dir, 'mask','%d.jpg' % cnt))
-                        save_image(torch.stack([(imgs[i]+1)/2,mask[i].repeat(3,1,1)],dim=0), os.path.join(save_dir, 'image-mask', '%d.jpg' % cnt))
+                        save_image(torch.stack([(imgs[i]+1)/2,mask[i].repeat(3,1,1)],dim=0), os.path.join(save_dir, 'image-mask', '%d.jpg' % (opt.start_index + cnt)))
                         cnt+=1
 
 #python generate_with_mask.py --sample_name=screw --anomaly_name=thread_side --adaptive_mask
