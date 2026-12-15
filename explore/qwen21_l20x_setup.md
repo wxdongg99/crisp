@@ -46,3 +46,18 @@ bitsandbytes 0.50.2.
 - Log: `logs/pattern16_img2img_2k_4bit_5k.log`
 - Smoke: 1 step, 16.36 s/it, loss 0.0722.
 - Full run: resumed from the smoke checkpoint-1 at 16.25 s/it.
+
+
+## Native bf16 update
+
+The earlier 4bit L20X run was stopped after checkpoint-500 to try the native
+precision path.  After another user released GPU memory, a full bf16 smoke
+(no 4bit, no offload) completed one 2K img2img step successfully with about
+42GB used on a 143GB L20X.  The 5k native-bf16 run was then launched from the
+smoke checkpoint-1:
+
+- output: `runs/pattern16_img2img_2k_bf16_5k/`
+- log: `logs/pattern16_img2img_2k_bf16_5k.log`
+- config: 2048, bf16, rank 4, batch 1, gradient checkpointing, cached latents,
+  5000 steps, checkpoint every 500, no quantization / no offload.
+- initial measured speed: about 7.8 s/it, memory about 42GB.
