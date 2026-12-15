@@ -115,6 +115,9 @@ class DDPM(pl.LightningModule):
         self.model_lr = model_lr
 
         if monitor is not None:
+            # The mask trainer and older run configs also request *_ema.
+            if not self.use_ema and monitor.endswith("_ema"):
+                monitor = monitor[:-4]
             self.monitor = monitor
         if ckpt_path is not None:
             self.init_from_ckpt(ckpt_path, ignore_keys=ignore_keys, only_model=load_only_unet)

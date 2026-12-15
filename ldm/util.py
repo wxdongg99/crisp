@@ -1,4 +1,6 @@
 import importlib
+import zipfile
+from packaging import version
 
 import torch
 import numpy as np
@@ -73,6 +75,23 @@ def count_params(model, verbose=False):
     if verbose:
         print(f"{model.__class__.__name__} has {total_params * 1.e-6:.2f} M params.")
     return total_params
+
+
+def validate_training_checkpoint(path):
+    """Reject legacy empty or weights-only files before Lightning starts a run."""
+    if not path:
+        return
+    options = {"map_location": "cpu"}
+    if version.parse(torch.__version__) >= version.parse("2.1"):
+        # Do not allocate a second model-sized copy during preflight.
+        options.update(mmap=zipfile.is_zipfile(path), weights_only=False)
+    saved = torch.load(path, **options)
+    required = {"epoch", "global_step", "lr_schedulers", "state_dict", "optimizer_states"}
+    if (not isinstance(saved, dict) or not required.issubset(saved)
+            or not saved["state_dict"] or not saved["optimizer_states"]
+            or any(not opt.get("param_groups") or "state" not in opt
+                   for opt in saved["optimizer_states"])):
+        raise ValueError(f"Incomplete training checkpoint: {path}")
 
 
 def instantiate_from_config(config, **kwargs):

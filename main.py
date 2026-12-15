@@ -19,7 +19,14 @@ from pytorch_lightning.utilities.distributed import rank_zero_only
 from pytorch_lightning.utilities import rank_zero_info
 
 from ldm.data.base import Txt2ImgIterableBaseDataset
-from ldm.util import instantiate_from_config
+from ldm.data.dataset_paths import assert_disjoint_images
+from ldm.util import instantiate_from_config, validate_training_checkpoint
+
+
+PAIRED_DATASETS = {
+    "ldm.data.personalized.Personalized_mvtec_encoder",
+    "ldm.data.personalized.Personalized_mvtec_mask",
+}
 
 
 def load_model_from_config(config, ckpt, verbose=False):
@@ -315,23 +322,24 @@ def get_parser(**parser_kwargs):
              "have the same cadence.")
     return parser
 
-parser = get_parser()
-parser = Trainer.add_argparse_args(parser)
 
-opt, unknown = parser.parse_known_args()
-if not int(getattr(opt, "val_loss_enable", 1)):
-    opt.limit_val_batches = 0
-    opt.num_sanity_val_steps = 0
-else:
-    _val_iv = int(getattr(opt, "val_loss_interval", 0) or 0)
-    if _val_iv <= 0:
-        _val_iv = int(getattr(opt, "log_every_n_steps", 50) or 50)
-    opt.val_check_interval = _val_iv
-# import wandb
-# wandb.init(config=opt,
-#            project='anomaly diffusion',
-#            name='anomaly diffusion',
-#             reinit = True)
+def parse_options():
+    # main is also imported by Lightning to resolve the data module/callbacks.
+    parser = get_parser()
+    parser = Trainer.add_argparse_args(parser)
+
+    opt, unknown = parser.parse_known_args()
+    if not int(getattr(opt, "val_loss_enable", 1)):
+        opt.limit_val_batches = 0
+        opt.num_sanity_val_steps = 0
+    else:
+        _val_iv = int(getattr(opt, "val_loss_interval", 0) or 0)
+        if _val_iv <= 0:
+            _val_iv = int(getattr(opt, "log_every_n_steps", 50) or 50)
+        opt.val_check_interval = _val_iv
+    return opt, unknown
+
+
 def nondefault_trainer_args(opt):
     parser = argparse.ArgumentParser()
     parser = Trainer.add_argparse_args(parser)
@@ -393,12 +401,18 @@ class DataModuleFromConfig(pl.LightningDataModule):
 
     def prepare_data(self):
         for data_cfg in self.dataset_configs.values():
-            instantiate_from_config(data_cfg)
+            # Local paired datasets need no download. setup() builds them once.
+            if data_cfg["target"] not in PAIRED_DATASETS:
+                instantiate_from_config(data_cfg)
 
     def setup(self, stage=None):
         self.datasets = dict(
             (k, instantiate_from_config(self.dataset_configs[k]))
             for k in self.dataset_configs)
+        if all(self.dataset_configs.get(k, {}).get("target") in PAIRED_DATASETS
+               for k in ("train", "validation")):
+            assert_disjoint_images(self.datasets["train"].img_files,
+                                   self.datasets["validation"].img_files)
         if self.wrap:
             for k in self.datasets:
                 self.datasets[k] = WrappedDataset(self.datasets[k])
@@ -682,16 +696,9 @@ class ModeSwapCallback(Callback):
             self.is_frozen = False
             trainer.optimizers = [pl_module.configure_opt_model()]
 
-if __name__ == "__main__":
 
-    now = datetime.datetime.now().strftime("%Y-%m-%dT%H-%M-%S")
-
-    # add cwd for convenience and to make classes in this file available when
-    # running as `python main.py`
-    # (in particular `main.DataModuleFromConfig`)
-    sys.path.append(os.getcwd())
-
-
+def configure_run(opt, now):
+    """Resume in place with -r, or fork with --resume_from_checkpoint and --logdir."""
     if opt.name and opt.resume:
         raise ValueError(
             "-n/--name and -r/--resume cannot be specified both."
@@ -699,24 +706,21 @@ if __name__ == "__main__":
             "use -n/--name in combination with --resume_from_checkpoint"
         )
     if opt.resume:
-        if not os.path.exists(opt.resume):
-            raise ValueError("Cannot find {}".format(opt.resume))
-        if os.path.isfile(opt.resume):
-            paths = opt.resume.split("/")
-            # idx = len(paths)-paths[::-1].index("logs")+1
-            # logdir = "/".join(paths[:idx])
-            logdir = "/".join(paths[:-2])
-            ckpt = opt.resume
+        path = os.path.abspath(opt.resume)
+        if os.path.isfile(path):
+            if os.path.basename(os.path.dirname(path)) != "checkpoints":
+                raise ValueError("For a standalone snapshot use --resume_from_checkpoint "
+                                 "with --base and a separate --logdir")
+            logdir = os.path.dirname(os.path.dirname(path))
+            ckpt = path
         else:
-            assert os.path.isdir(opt.resume), opt.resume
-            logdir = opt.resume.rstrip("/")
+            logdir = path
             ckpt = os.path.join(logdir, "checkpoints", "last.ckpt")
 
         opt.resume_from_checkpoint = ckpt
         base_configs = sorted(glob.glob(os.path.join(logdir, "configs/*.yaml")))
         opt.base = base_configs + opt.base
-        _tmp = logdir.split("/")
-        nowname = _tmp[-1]
+        nowname = os.path.basename(logdir)
     else:
         if opt.name:
             name = "_" + opt.name
@@ -727,12 +731,18 @@ if __name__ == "__main__":
         else:
             name = ""
 
-        # if opt.datadir_in_name:
-        #     now = os.path.basename(os.path.normpath(opt.data_root)) + now
-
         nowname = now + name + opt.postfix
-        logdir = os.path.join(opt.logdir, nowname)
-    logdir=os.path.join(opt.logdir, 'anomaly-checkpoints')
+        logdir = os.path.join(opt.logdir, "anomaly-checkpoints")
+
+    validate_training_checkpoint(opt.resume_from_checkpoint)
+    return nowname, logdir
+
+
+if __name__ == "__main__":
+    opt, unknown = parse_options()
+    now = datetime.datetime.now().strftime("%Y-%m-%dT%H-%M-%S")
+    sys.path.append(os.getcwd())
+    nowname, logdir = configure_run(opt, now)
     ckptdir = os.path.join(logdir, "checkpoints")
     cfgdir = os.path.join(logdir, "configs")
     seed_everything(opt.seed)
@@ -768,12 +778,6 @@ if __name__ == "__main__":
 
         if opt.init_word:
             config.model.params.personalization_config.params.initializer_words[0] = opt.init_word
-        # Without an EMA model there is no val/loss_simple_ema. Point the
-        # checkpoint monitor at the no-EMA validation scalar instead.
-        if not bool(config.model.params.get('use_ema', True)):
-            if str(config.model.params.get('monitor', '')).endswith('_ema'):
-                config.model.params.monitor = 'val/loss_simple'
-                print('[validation] use_ema=False; monitor=val/loss_simple')
         _sdpa = int(getattr(opt, "use_sdpa", -1))
         if _sdpa >= 0:
             config.model.params.unet_config.params.use_sdpa = bool(_sdpa)
@@ -781,6 +785,8 @@ if __name__ == "__main__":
             model = load_model_from_config(config, opt.actual_resume)
         else:
             model = instantiate_from_config(config.model)
+        if hasattr(model, "monitor"):
+            config.model.params.monitor = model.monitor
         if opt.spatial_encoder_embedding:
             model.prepare_spatial_encoder(
                 optimze_together=True, data_enhance=opt.data_enhance,
@@ -1139,7 +1145,10 @@ if __name__ == "__main__":
             try:
                 trainer.fit(model, data)
             except Exception:
-                melk()
+                # A failed restore must never replace the last known good checkpoint
+                # or its matching inference files with partially initialized weights.
+                if not opt.resume_from_checkpoint:
+                    melk()
                 raise
         if not opt.no_test and not trainer.interrupted:
             trainer.test(model, data)
@@ -1158,5 +1167,5 @@ if __name__ == "__main__":
             dst = os.path.join(dst, "debug_runs", name)
             os.makedirs(os.path.split(dst)[0], exist_ok=True)
             os.rename(logdir, dst)
-        if trainer.global_rank == 0:
+        if "trainer" in locals() and trainer.global_rank == 0:
             print(trainer.profiler.summary())

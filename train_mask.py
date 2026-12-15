@@ -19,7 +19,7 @@ from pytorch_lightning.utilities.distributed import rank_zero_only
 from pytorch_lightning.utilities import rank_zero_info
 
 from ldm.data.base import Txt2ImgIterableBaseDataset
-from ldm.util import instantiate_from_config
+from ldm.util import instantiate_from_config, validate_training_checkpoint
 
 
 def load_model_from_config(config, ckpt, verbose=False):
@@ -640,6 +640,7 @@ if __name__ == "__main__":
             print('dir_exists!')
             exit()
 
+    validate_training_checkpoint(opt.resume_from_checkpoint)
     ckptdir = os.path.join(logdir, "checkpoints")
     cfgdir = os.path.join(logdir, "configs")
     seed_everything(opt.seed)
@@ -822,11 +823,13 @@ if __name__ == "__main__":
         trainer.logdir = logdir  ###
 
         config.data.params.train.target = 'ldm.data.personalized.Personalized_mvtec_mask'
+        config.data.params.train.params.set = 'train'
         config.data.params.train.params.mvtec_path = opt.mvtec_path
         config.data.params.train.params.sample_name = opt.sample_name
         config.data.params.train.params.anomaly_name = opt.anomaly_name
         config.data.params.train.params.train_on_visa = opt.train_on_visa
         config.data.params.validation.target = 'ldm.data.personalized.Personalized_mvtec_mask'
+        config.data.params.validation.params.set = 'validate'
         config.data.params.validation.params.mvtec_path = opt.mvtec_path
         config.data.params.validation.params.sample_name = opt.sample_name
         config.data.params.validation.params.anomaly_name = opt.anomaly_name
@@ -891,7 +894,8 @@ if __name__ == "__main__":
             try:
                 trainer.fit(model, data)
             except Exception:
-                melk()
+                if not opt.resume_from_checkpoint:
+                    melk()
                 raise
         if not opt.no_test and not trainer.interrupted:
             trainer.test(model, data)

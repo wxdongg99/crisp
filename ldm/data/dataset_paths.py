@@ -15,6 +15,7 @@ These helpers:
 
 from __future__ import annotations
 
+import hashlib
 import os
 
 _IMG_EXTS = ('.jpg', '.jpeg', '.png', '.bmp', '.webp')
@@ -53,8 +54,34 @@ def list_image_files(dir_path: str):
         f for f in os.listdir(dir_path)
         if f.lower().endswith(_IMG_EXTS)
     ]
-    files.sort(key=sort_key_by_numeric_prefix)
+    files.sort(key=lambda name: (sort_key_by_numeric_prefix(name), name))
     return files
+
+
+def anomaly_slice(total, split):
+    """One sorted support per class, followed by up to three held-out pairs."""
+    boundary = total // 3
+    if split in ("train", "bg_only"):
+        return slice(0, boundary)
+    if split in ("val", "validate", "validation"):
+        return slice(boundary, min(total, boundary + 3))
+    raise ValueError(f"Unknown anomaly dataset split: {split!r}")
+
+
+def assert_disjoint_images(train_paths, validation_paths):
+    """Reject the same source pixels across splits, even under different filenames."""
+    from PIL import Image
+
+    def fingerprint(path):
+        with Image.open(path) as image:
+            return image.size, hashlib.sha256(image.convert("RGB").tobytes()).digest()
+
+    # Repeats and class-conditioned uses of the same normal only count once.
+    train = {fingerprint(p): p for p in dict.fromkeys(train_paths)}
+    for path in dict.fromkeys(validation_paths):
+        match = train.get(fingerprint(path))
+        if match is not None:
+            raise ValueError(f"Train/validation image overlap: {match} and {path}")
 
 
 def list_image_files_recursive(dir_path: str):

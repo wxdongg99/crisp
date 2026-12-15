@@ -18,6 +18,7 @@ def _pil_resample(name):
     return getattr(resampling, name, getattr(PIL.Image, name))
 
 from .dataset_paths import (
+    anomaly_slice,
     list_image_files,
     list_image_files_recursive,
     normalize_gt_mask_array,
@@ -183,25 +184,15 @@ class Personalized_mvtec_encoder(Dataset):
                               "lanczos": _pil_resample("LANCZOS"),
                               }[interpolation]
         self.flip = transforms.RandomHorizontalFlip(p=flip_p)
-        cnt=0
+        self.img_files = []
         for sample_name,anomaly_name in sample_anomaly_pairs:
             print(sample_name,anomaly_name)
             img_path=os.path.join(self.data_root,sample_name,'test',anomaly_name)
             mask_path=os.path.join(self.data_root,sample_name,'ground_truth',anomaly_name)
             img_files, mask_files = pair_image_mask_files(img_path, mask_path)
-            n_total = len(img_files)
-            n_train = n_total // 3          # exactly the first third
-            n_val = min(3, n_total - n_train)  # held-out subset, kept disjoint
-            for idx in range(n_total):
-                if set in ('train', 'bg_only') and idx >= n_train:
-                    break
-                if set not in ('train', 'bg_only'):
-                    if idx < n_train:
-                        continue
-                    elif idx >= n_train + n_val:
-                        break
-                mask_filename = mask_files[idx]
-                img_filename = img_files[idx]
+            selected = anomaly_slice(len(img_files), set)
+            self.img_files.extend(img_files[selected])
+            for img_filename, mask_filename in zip(img_files[selected], mask_files[selected]):
                 image = Image.open(img_filename)
                 mask = Image.open(mask_filename).convert("L")
                 if not image.mode == "RGB":
@@ -228,6 +219,8 @@ class Personalized_mvtec_encoder(Dataset):
                 inverted.append((img, bg, name))
             self.data = inverted
             n_anomaly = len(self.data)
+            normal_images = {}
+            normal_mask = np.ones((size, size), dtype=np.float32)
             for sample_name, anomaly_name in sample_anomaly_pairs:
                 cls_key = sample_name + '+' + anomaly_name
                 good_dir = os.path.join(
@@ -244,17 +237,20 @@ class Personalized_mvtec_encoder(Dataset):
                     continue
                 good_files = list_image_files(good_dir)
                 for fname in good_files:
-                    image = Image.open(os.path.join(good_dir, fname))
-                    if image.mode != 'RGB':
-                        image = image.convert('RGB')
-                    image = image.resize(
-                        (size, size), resample=self.interpolation)
-                    image = np.array(image).astype(np.uint8)
-                    image = (image / 127.5 - 1.0).astype(np.float32)
-                    msk = np.ones((size, size), dtype=np.float32)
-                    self.data.append((image, msk, cls_key))
+                    path = os.path.join(good_dir, fname)
+                    self.img_files.append(path)
+                    if path not in normal_images:
+                        with Image.open(path) as source:
+                            image = source.convert('RGB').resize(
+                                (size, size), resample=self.interpolation)
+                            normal_images[path] = (np.asarray(image) / 127.5 - 1.0).astype(np.float32)
+                    # Keep one sample per class, sharing the decoded pixels.
+                    self.data.append((normal_images[path], normal_mask, cls_key))
+            if not normal_images:
+                raise ValueError(f"[BgOnly] No normal training images under {self.data_root}")
             print(f'[BgOnly] {n_anomaly} anomaly background crops + '
-                  f'{len(self.data) - n_anomaly} normal samples')
+                  f'{len(self.data) - n_anomaly} normal samples '
+                  f'({len(normal_images)} unique files)')
 
         self.num_images = len(self.data)
         self._length = self.num_images
@@ -333,11 +329,11 @@ class Personalized_mvtec_mask(Dataset):
         self.mask_path=os.path.join(self.data_root,sample_name,'ground_truth',anomaly_name)
         img_files, mask_files = pair_image_mask_files(
             self.img_path, self.mask_path)
-        l=len(mask_files)//3
-        self.img_files=img_files[:l]
-        self.mask_files=mask_files[:l]
+        selected = anomaly_slice(len(img_files), set)
+        self.img_files = img_files[selected]
+        self.mask_files = mask_files[selected]
         self.num_images = len(self.img_files)
-        self._length = len(mask_files)
+        self._length = self.num_images * (repeats if set == "train" else 1)
 
         self.placeholder_token = placeholder_token
 
@@ -349,11 +345,6 @@ class Personalized_mvtec_mask(Dataset):
 
         if per_image_tokens:
             assert self.num_images < len(per_img_token_list), f"Can't use per-image tokens when the training set contains more than {len(per_img_token_list)} tokens. To enable larger sets, add more tokens to 'per_img_token_list'."
-
-        if set == "train":
-            self._length = self.num_images * repeats
-        else:
-            self._length = 4
 
         self.size = size
         self.interpolation = {"linear": _pil_resample("LINEAR"),
