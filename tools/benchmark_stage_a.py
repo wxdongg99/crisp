@@ -19,6 +19,7 @@ import torch
 from omegaconf import OmegaConf
 from torch.utils.data import default_collate
 
+from ldm.psp import psp_options, saved_width
 from ldm.data.personalized import Personalized_mvtec_encoder
 from ldm.modules.attention import BasicTransformerBlock, CrossAttention
 from ldm.modules.diffusionmodules.openaimodel import ResBlock
@@ -64,7 +65,8 @@ def build_model(config, folder):
     # Use a strict full restore, not both the pretrained and fine-tuned weights.
     config.model.params.ckpt_path = None
     model = instantiate_from_config(config.model)
-    model.prepare_spatial_encoder(optimze_together=True, data_enhance=True)
+    model.prepare_spatial_encoder(optimze_together=True, data_enhance=True,
+                                  **psp_options(saved_width(state["state_dict"])))
     if len(groups) == 2:
         # Original Stage-A dual profile, rank=alpha=16, dropout=0.05.
         model.enable_lora()

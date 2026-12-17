@@ -7,6 +7,7 @@ https://github.com/CompVis/taming-transformers
 """
 
 import torch
+from ldm.psp import LITE_WIDTH
 from torchvision import transforms
 import torch.nn as nn
 import os
@@ -575,7 +576,7 @@ class LatentDiffusion(DDPM):
         return self
 
     def prepare_spatial_encoder(self, optimze_together=False, data_enhance=False,
-                                l=4, psp_lite=False, psp_inner_channels=512):
+                                l=4, psp_lite=True, psp_inner_channels=LITE_WIDTH):
         if optimze_together:
             self.spatial_encoder_and_embedding=True
             self.spatial_encoder =True

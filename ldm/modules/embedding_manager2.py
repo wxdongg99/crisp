@@ -1,4 +1,5 @@
 import torch
+from ldm.psp import LITE_WIDTH
 from torch import nn
 
 from ldm.data.personalized import per_img_token_list
@@ -315,8 +316,8 @@ class EmbeddingManager(nn.Module):
             bank.append(tok.to(device=device, dtype=dtype))
         return torch.stack(bank, dim=0)
 
-    def prepare_spatial_encoder(self, text_num=4, psp_lite=False,
-                                psp_inner_channels=512):
+    def prepare_spatial_encoder(self, text_num=4, psp_lite=True,
+                                psp_inner_channels=LITE_WIDTH):
         self.spatial_encoder = True
         self.spatial_encoder_model = psp_encoders.GradualStyleEncoder(
             text_num=text_num, psp_lite=psp_lite,

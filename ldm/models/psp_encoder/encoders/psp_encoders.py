@@ -1,5 +1,6 @@
 import numpy as np
 import torch
+from ldm.psp import LITE_WIDTH
 import torch.nn.functional as F
 from torch import nn
 from torch.nn import Linear, Conv2d, BatchNorm2d, PReLU, Sequential, Module
@@ -39,7 +40,7 @@ class GradualStyleBlock(Module):
 
 class GradualStyleEncoder(Module):
     def __init__(self, num_layers=50, mode='ir', opts=None, text_num=1,
-                 psp_lite=False, inner_channels=512):
+                 psp_lite=True, inner_channels=LITE_WIDTH):
         super(GradualStyleEncoder, self).__init__()
         assert num_layers in [50, 100, 152], 'num_layers should be 50,100, or 152'
         assert mode in ['ir', 'ir_se'], 'mode should be ir or ir_se'

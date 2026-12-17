@@ -20,6 +20,7 @@ from pytorch_lightning.utilities import rank_zero_info
 
 from ldm.data.base import Txt2ImgIterableBaseDataset
 from ldm.util import instantiate_from_config, validate_training_checkpoint
+from ldm.psp import add_psp_arguments, prepare_training_psp
 
 
 def load_model_from_config(config, ckpt, verbose=False):
@@ -86,6 +87,7 @@ def get_parser(**parser_kwargs):
         action="store_true", default=False,
         help="whether use ht encoder",
     )
+    add_psp_arguments(parser)
     parser.add_argument(
         "--spatial_encoder_embedding",
         action="store_true", default=False,
@@ -640,7 +642,7 @@ if __name__ == "__main__":
             print('dir_exists!')
             exit()
 
-    validate_training_checkpoint(opt.resume_from_checkpoint)
+    opt.resume_psp_width = validate_training_checkpoint(opt.resume_from_checkpoint)
     ckptdir = os.path.join(logdir, "checkpoints")
     cfgdir = os.path.join(logdir, "configs")
     seed_everything(opt.seed)
@@ -681,10 +683,7 @@ if __name__ == "__main__":
             model = load_model_from_config(config, opt.actual_resume)
         else:
             model = instantiate_from_config(config.model)
-        if opt.spatial_encoder_embedding:
-            model.prepare_spatial_encoder(optimze_together=True,data_enhance=opt.data_enhance)
-        elif opt.spatial_encoder:
-            model.prepare_spatial_encoder()
+        prepare_training_psp(model, opt)
         if opt.test_dataset:
             model.prepare_test_dataset(opt.sample_name,opt.anomaly_name)
         if opt.attention_mask:

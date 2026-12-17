@@ -31,6 +31,12 @@ You can download the new version in the following link to Google Drive.
 
 
 
+## CRISP spatial encoder
+
+New LDM runs with a spatial encoder use PSP Lite by default. Its four style heads use 512 internal channels and keep the 1,280-dimensional output. Pass `--psp_lite 0` for the original full-width ablation. Use `--psp_inner_channels N` to train a different Lite width.
+
+Leave both options unset for resuming and generation. CRISP reads the style head width from the training checkpoint or the Stage-A `spatial_encoder.pt` before constructing the encoder. This preserves old full-width snapshots and custom Lite widths. Stage-B uses the same width as its Stage-A principal. Explicit conflicting widths raise an error.
+
 ## Data and checkpoints
 
 The generated anomaly data and all the checkpoints can be downloaded from the following links. And some checkpoints should be placed 

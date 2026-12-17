@@ -5,6 +5,7 @@ from tqdm import tqdm
 import numpy as np
 import torch
 from ldm.util import instantiate_from_config
+from ldm.psp import add_psp_arguments, checkpoint_dir, psp_options, read_spatial, saved_width
 
 from torch.utils.data import DataLoader, Subset
 
@@ -149,8 +150,7 @@ if __name__ == "__main__":
     parser.add_argument(
         "--lora_stage_a_ckpt", type=str, default=None,
         help="Stage-A anomaly LoRA bank; requires --lora_stage0_ckpt.")
-    parser.add_argument("--psp_lite", type=int, default=0, choices=[0, 1])
-    parser.add_argument("--psp_inner_channels", type=int, default=512)
+    add_psp_arguments(parser)
     parser.add_argument("--lora_rank", type=int, default=16)
     parser.add_argument("--lora_alpha", type=float, default=16.0)
     parser.add_argument("--lora_dropout", type=float, default=0.05)
@@ -181,6 +181,9 @@ if __name__ == "__main__":
         parser.error("start_index must be non-negative and counts must be positive")
     if opt.lora_ckpt and opt.lora_stage0_ckpt:
         parser.error("Specify only one of --lora_ckpt and --lora_stage0_ckpt")
+    spatial = read_spatial(opt.stage_a_root, "meta" if opt.stage_b_root else "cpu")
+    psp = psp_options(saved_width(spatial), lite=opt.psp_lite,
+                      inner=opt.psp_inner_channels)
     setup_seed(opt.seed)
     config = OmegaConf.load("configs/latent-diffusion/txt2img-1p4B-finetune-encoder+embedding.yaml")
     actual_resume = './models/ldm/text2img-large/model.ckpt'
@@ -192,9 +195,7 @@ if __name__ == "__main__":
     anomaly_name=opt.anomaly_name
     device = torch.device("cuda") if torch.cuda.is_available() else torch.device("cpu")
     model = model.to(device)
-    model.prepare_spatial_encoder(
-        optimze_together=True, psp_lite=bool(opt.psp_lite),
-        psp_inner_channels=opt.psp_inner_channels)
+    model.prepare_spatial_encoder(optimze_together=True, **psp)
     _lora0 = opt.lora_stage0_ckpt or opt.lora_ckpt
     if _lora0 or opt.lora_stage_a_ckpt:
         _targets = [x.strip() for x in
@@ -208,9 +209,6 @@ if __name__ == "__main__":
                                       alpha=opt.lora_alpha,
                                       dropout=opt.lora_dropout)
             model.load_lora(opt.lora_stage_a_ckpt, bank='A')
-    _ckpt_dir = os.path.join(opt.stage_a_root, "checkpoints")
-    if not os.path.isdir(_ckpt_dir):
-        _ckpt_dir = opt.stage_a_root
     if opt.stage_b_root:
         model.enable_stage_b_generation(
             stage_a_ckpt_root=opt.stage_a_root,
@@ -221,10 +219,10 @@ if __name__ == "__main__":
             model.embedding_manager.spatial_encoder = False
             print("[Stage-B generation] noPSP: residual branch PSP disabled")
     else:
-        ckpt = torch.load(os.path.join(_ckpt_dir, "spatial_encoder.pt"), map_location="cpu")
-        model.embedding_manager.spatial_encoder_model.load_state_dict(ckpt)
+        _ckpt_dir = checkpoint_dir(opt.stage_a_root)
+        model.embedding_manager.spatial_encoder_model.load_state_dict(spatial)
+        del spatial
         model.embedding_manager.load(os.path.join(_ckpt_dir, "embeddings.pt"))
-        del ckpt
     model.eval()
     # Separate shard random streams. Global indices determine mask/base pairs.
     if opt.start_index:

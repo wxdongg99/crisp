@@ -78,7 +78,8 @@ def count_params(model, verbose=False):
 
 
 def validate_training_checkpoint(path):
-    """Reject legacy empty or weights-only files before Lightning starts a run."""
+    """Validate a resume file and return its PSP width without reading it twice."""
+    from ldm.psp import saved_width
     if not path:
         return
     options = {"map_location": "cpu"}
@@ -92,6 +93,7 @@ def validate_training_checkpoint(path):
             or any(not opt.get("param_groups") or "state" not in opt
                    for opt in saved["optimizer_states"])):
         raise ValueError(f"Incomplete training checkpoint: {path}")
+    return saved_width(saved["state_dict"])
 
 
 def instantiate_from_config(config, **kwargs):
