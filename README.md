@@ -102,6 +102,20 @@ mkdir -p models/ldm/text2img-large/
 wget -O models/ldm/text2img-large/model.ckpt https://ommer-lab.com/files/latent-diffusion/nitro/txt2img-f8-large/model.ckpt
 ```
 
+## ZJU PNG inputs and outputs
+
+Use the original ZJU-Leaper root containing `Images`, `Annotations/masks` and `ImageSets/Patterns`.
+The [ID list](configs/zju_png_ids.json) fixes the order of the 18 defects per class and the four normal IDs per class. The output directories must be new.
+
+```bash
+python tools/rebuild_zju_png.py --raw "$ZJU_RAW" --out "$ZJU_NATIVE" --size 512
+python tools/rebuild_zju_png.py --raw "$ZJU_RAW" --out "$ZJU_SMALL" --size 256
+```
+
+The 512-pixel PNGs preserve decoded grayscale samples. The 256-pixel images use a single Lanczos resize from the official originals. Ground truth uses nearest-neighbor resizing. Local defect numbers 001–018 are stable. The first six per class train the generator, the next three monitor it, and the last twelve form the downstream validation cohort. The 16 pooled normals are under `fabric/train/good/all`. Excluded directories are not training inputs.
+
+`generate_mask.py` and `generate_with_mask.py` default to PNG, including the exported originals. Use `--image_format jpg` to repeat a historical export in a separate folder. Downstream readers accept both formats, match image and mask by stem, and reject duplicate stems.
+
 ## Generating anomalous image-mask pairs
 
 In this section, you can first train the anomaly generation model by (1). After that, you can run (2), which

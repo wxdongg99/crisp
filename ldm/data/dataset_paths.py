@@ -58,6 +58,14 @@ def list_image_files(dir_path: str):
     return files
 
 
+def prepare_image_output(directory, image_format="png"):
+    """Keep one format per generated folder, including resumed exports."""
+    os.makedirs(directory, exist_ok=True)
+    for name in list_image_files(directory):
+        if os.path.splitext(name)[1].lower() != "." + image_format:
+            raise ValueError(f"Mixed image formats in {directory}: {name}. Use a new output folder.")
+
+
 def anomaly_slice(total, split):
     """One sorted support per class, followed by up to three held-out pairs."""
     boundary = total // 3
@@ -124,6 +132,8 @@ def pair_image_mask_files(img_dir: str, mask_dir: str):
         os.path.splitext(f)[0]: f for f in mask_files
     }
 
+    if len(masks_by_stem) != len(mask_files) or len({os.path.splitext(f)[0] for f in img_files}) != len(img_files):
+        raise ValueError(f"Ambiguous image/mask stems in {img_dir} or {mask_dir}")
     img_paths, mask_paths = [], []
     missing = []
     for image_name in img_files:

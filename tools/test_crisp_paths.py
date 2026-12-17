@@ -215,10 +215,11 @@ class EntryPointTests(unittest.TestCase):
                         runpy.run_path(script, run_name="__main__")
                 out = Path("generated_dataset/fabric/a")
                 for part in ["image", "mask", "ori", "recon", "image-mask"]:
-                    self.assertEqual(sorted(p.stem for p in (out/part).glob("*.jpg")), ["5","6","7"])
+                    self.assertEqual(sorted(p.stem for p in (out/part).glob("*.png")), ["5","6","7"])
                 self.assertEqual(net.modes, [False, False])
-                with Image.open(out/"ori/7.jpg") as img:
-                    self.assertAlmostEqual(img.getpixel((0, 0))[0], 140, delta=3)
+                with Image.open(out/"ori/7.png") as img:
+                    self.assertEqual(img.format, "PNG")
+                    self.assertEqual(img.getpixel((0, 0)), (140, 50, 100))
             finally:
                 os.chdir(prev)
 

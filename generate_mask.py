@@ -10,6 +10,7 @@ from torch.utils.data import DataLoader
 import torchvision
 from torchvision import transforms
 from torchvision.utils import save_image
+from ldm.data.dataset_paths import prepare_image_output
 from ldm.data.personalized import Personalized_mvtec_mask
 def load_model_from_config(config, ckpt, verbose=False):
     print(f"Loading model from {ckpt}")
@@ -58,18 +59,18 @@ def log_local( images,masked_img, cnt,sample_name,sample_name2,anomaly_name,ori_
             grid = grid.transpose(0, 1).transpose(1, 2).squeeze(-1)
             grid = grid.numpy()
             grid = (grid * 255).astype(np.uint8)
-            filename = "{}-{}-{}-{:02}-2out-{}.jpg".format(sample_name,sample_name2,anomaly_name,cnt,k[:4])
+            filename = "{}-{}-{}-{:02}-2out-{}.png".format(sample_name,sample_name2,anomaly_name,cnt,k[:4])
             path = os.path.join(root, filename)
             os.makedirs(os.path.split(path)[0], exist_ok=True)
             Image.fromarray(grid).save(path)
     #masked_img=resize(masked_img)
-    # filename = "{}-{}-{}-{:02}-0mask.jpg".format(sample_name,sample_name2,anomaly_name,cnt)
+    # filename = "{}-{}-{}-{:02}-0mask.png".format(sample_name,sample_name2,anomaly_name,cnt)
     # path = os.path.join(root, filename)
     # save_image(masked_img,path,nrow=masked_img.size(0))
     if ori_img is not None:
         ori_img=torch.cat([ori_img,images['samples_inpainting']],dim=0)
         ori_img = resize(ori_img)
-        filename = "{}-{}-{}-{:02}-1ori.jpg".format(sample_name, sample_name2, anomaly_name, cnt)
+        filename = "{}-{}-{}-{:02}-1ori.png".format(sample_name, sample_name2, anomaly_name, cnt)
         path = os.path.join(root, filename)
         save_image((ori_img+1)/2, path, nrow=masked_img.size(0))
 def check_mask(mask):
@@ -101,6 +102,8 @@ if __name__ == "__main__":
         help="whether use ht encoder",
     )
 
+    parser.add_argument("--image_format", choices=("png", "jpg"), default="png",
+                        help="Save lossless PNG by default. Use jpg for historical runs.")
     opt = parser.parse_args()
     config = OmegaConf.load("configs/latent-diffusion/txt2img-1p4B-finetune.yaml")
     actual_resume = './models/ldm/text2img-large/model.ckpt'
@@ -115,7 +118,7 @@ if __name__ == "__main__":
     dataset = Personalized_mvtec_mask(opt.data_root, sample_name, anomaly_name,repeats=10000)
     dataloader = DataLoader(dataset, batch_size=8, shuffle=False, drop_last=True)
     save_dir='generated_mask/%s/%s'%(sample_name,anomaly_name)
-    os.makedirs(save_dir,exist_ok=True)
+    prepare_image_output(save_dir, opt.image_format)
     with torch.no_grad():
         for i in range(1000):
             for idx, batch in enumerate(dataloader):
@@ -131,5 +134,5 @@ if __name__ == "__main__":
                         mask=(mask>0.8).float()
                         flag=check_mask(mask)
                         if flag:
-                            save_image(mask,os.path.join(save_dir,'%d.jpg'%cnt))
+                            save_image(mask,os.path.join(save_dir,f"{cnt}.{opt.image_format}"))
                             cnt+=1

@@ -6,6 +6,16 @@ import cv2
 from torchvision import transforms
 import random
 from PIL import Image
+
+from ldm.data.dataset_paths import list_image_files, list_image_files_recursive, pair_image_mask_files
+
+
+def generated_pairs(root, anomaly):
+    folder = os.path.join(root, anomaly)
+    images, masks = pair_image_mask_files(os.path.join(folder, "image"), os.path.join(folder, "mask"))
+    return images[:500], masks[:500]
+
+
 class MVTecDRAEMTestDataset_partial(Dataset):
 
     def __init__(self, root_dir, resize_shape=None):
@@ -15,8 +25,7 @@ class MVTecDRAEMTestDataset_partial(Dataset):
         self.anomaly_names = os.listdir(self.root_dir)
         for idx, anomaly_name in enumerate(self.anomaly_names):
             img_path=os.path.join(root_dir,anomaly_name)
-            img_files = os.listdir(img_path)
-            img_files.sort(key=lambda x: int(x[:3]))
+            img_files = list_image_files(img_path)
             l = len(img_files) // 3
             if anomaly_name=='good':
                 l = 0
@@ -73,7 +82,8 @@ class MVTec_Anomaly_Detection(Dataset):
     def __init__(self, args,sample_name,length=5000,anomaly_id=None,recon=False):
         self.recon=recon
         self.good_path='%s/%s/train/good'%(args.mvtec_path,sample_name)
-        self.good_files=[os.path.join(self.good_path,i) for i in os.listdir(self.good_path)]
+        pool = os.path.join(self.good_path, "all")
+        self.good_files = list_image_files_recursive(pool if os.path.isdir(pool) else self.good_path)
         self.root_dir = '%s/%s'%(args.generated_data_path,sample_name)
         self.anomaly_names=os.listdir(self.root_dir)
         if anomaly_id!=None:
@@ -84,13 +94,9 @@ class MVTec_Anomaly_Detection(Dataset):
         self.img_paths=[]
         self.mask_paths=[]
         for idx,anomaly in enumerate(self.anomaly_names):
-            img_path=[]
-            mask_path=[]
-            for i in range(min(len(os.listdir(os.path.join(self.root_dir,anomaly,'mask'))),500)):
-                img_path.append(os.path.join(self.root_dir,anomaly,'image','%d.jpg'%i))
-                mask_path.append(os.path.join(self.root_dir,anomaly,'mask','%d.jpg'%i))
-            self.img_paths.append(img_path.copy())
-            self.mask_paths.append(mask_path.copy())
+            images, masks = generated_pairs(self.root_dir, anomaly)
+            self.img_paths.append(images)
+            self.mask_paths.append(masks)
         for i in range(l):
             print(len(self.img_paths[i]),len(self.mask_paths[i]))
         self.loader=transforms.Compose([
@@ -134,14 +140,13 @@ class MVTec_Anomaly_Detection(Dataset):
 class MVTec_classification_train(Dataset):
     def __init__(self, args,sample_name):
         self.root_dir = '%s/%s'%(args.generated_data_path,sample_name)
-        self.root_dir = '%s/%s'%(args.generated_data_path,sample_name)
         self.anomaly_names=os.listdir(self.root_dir)
         self.img_paths=[]
         self.labels=[]
         for idx,anomaly in enumerate(self.anomaly_names):
-            for i in range(min(len(os.listdir(os.path.join(self.root_dir,anomaly,'mask'))),500)):
-                self.img_paths.append(os.path.join(self.root_dir,anomaly,'image','%d.jpg'%i))
-                self.labels.append(idx)
+            images, _ = generated_pairs(self.root_dir, anomaly)
+            self.img_paths.extend(images)
+            self.labels.extend([idx] * len(images))
         self.loader=transforms.Compose([
             transforms.ToTensor(),
             transforms.Resize([256,256])
@@ -166,8 +171,7 @@ class MVTec_classification_test(Dataset):
         self.labels=[]
         for idx, anomaly_name in enumerate(self.anomaly_names):
             img_path=os.path.join(root_dir,anomaly_name)
-            img_files = os.listdir(img_path)
-            img_files.sort(key=lambda x: int(x[:3]))
+            img_files = list_image_files(img_path)
             l = len(img_files) // 3
             self.img_paths += [os.path.join(img_path, file_name) for file_name in img_files[l:]]
             self.labels+=[idx for file_name in img_files[l:]]

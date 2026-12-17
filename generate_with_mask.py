@@ -11,6 +11,7 @@ from torch.utils.data import DataLoader, Subset
 import torchvision
 from torchvision import transforms
 from torchvision.utils import save_image
+from ldm.data.dataset_paths import prepare_image_output
 from ldm.data.personalized import Positive_sample_with_generated_mask
 import random
 
@@ -67,18 +68,18 @@ def log_local( images,masked_img, cnt,sample_name,sample_name2,anomaly_name,ori_
             grid = grid.transpose(0, 1).transpose(1, 2).squeeze(-1)
             grid = grid.numpy()
             grid = (grid * 255).astype(np.uint8)
-            filename = "{}-{}-{}-{:02}-2out-{}.jpg".format(sample_name,sample_name2,anomaly_name,cnt,k[:4])
+            filename = "{}-{}-{}-{:02}-2out-{}.png".format(sample_name,sample_name2,anomaly_name,cnt,k[:4])
             path = os.path.join(root, filename)
             os.makedirs(os.path.split(path)[0], exist_ok=True)
             Image.fromarray(grid).save(path)
     #masked_img=resize(masked_img)
-    # filename = "{}-{}-{}-{:02}-0mask.jpg".format(sample_name,sample_name2,anomaly_name,cnt)
+    # filename = "{}-{}-{}-{:02}-0mask.png".format(sample_name,sample_name2,anomaly_name,cnt)
     # path = os.path.join(root, filename)
     # save_image(masked_img,path,nrow=masked_img.size(0))
     if ori_img is not None:
         ori_img=torch.cat([ori_img,images['samples_inpainting']],dim=0)
         ori_img = resize(ori_img)
-        filename = "{}-{}-{}-{:02}-1ori.jpg".format(sample_name, sample_name2, anomaly_name, cnt)
+        filename = "{}-{}-{}-{:02}-1ori.png".format(sample_name, sample_name2, anomaly_name, cnt)
         path = os.path.join(root, filename)
         save_image((ori_img+1)/2, path, nrow=masked_img.size(0))
 
@@ -171,6 +172,8 @@ if __name__ == "__main__":
         help="Random seed for reproducible base/mask/noise selection.")
 
     # setup_seed(42)
+    parser.add_argument("--image_format", choices=("png", "jpg"), default="png",
+                        help="Save lossless PNG by default. Use jpg for historical runs.")
     opt = parser.parse_args()
     if opt.cfg_a is None:
         opt.cfg_a = 3.0
@@ -239,7 +242,7 @@ if __name__ == "__main__":
     save_dir = 'generated_dataset/%s/%s%s' % (
         sample_name, anomaly_name, opt.output_suffix)
     for part in ("image", "mask", "image-mask", "ori", "recon"):
-        os.makedirs(os.path.join(save_dir, part), exist_ok=True)
+        prepare_image_output(os.path.join(save_dir, part), opt.image_format)
     index = opt.start_index
     with torch.no_grad(), model.ema_scope():
         for batch in dataloader:
@@ -258,7 +261,7 @@ if __name__ == "__main__":
                          "ori": (ori[i] + 1) / 2, "recon": recon[i],
                          "image-mask": torch.stack([generated[i], mask[i].repeat(3, 1, 1)])}
                 for part, tensor in views.items():
-                    save_image(tensor, os.path.join(save_dir, part, f"{index}.jpg"))
+                    save_image(tensor, os.path.join(save_dir, part, f"{index}.{opt.image_format}"))
                 index += 1
 
 #python generate_with_mask.py --sample_name=screw --anomaly_name=thread_side --adaptive_mask
